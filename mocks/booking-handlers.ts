@@ -1,3 +1,4 @@
+import { normalizeOdometerUnit } from "@/lib/odometer";
 import { captureNotificationTemplates } from "@/lib/notifications";
 import { recordLeadEvent } from "@/lib/leads";
 import {
@@ -246,6 +247,7 @@ export const bookingHandlers = [
         plate: plate || `DEMO-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         year: Number(body.year) || new Date().getFullYear(),
         mileage: Number(body.mileage) || 0,
+        odoUnit: normalizeOdometerUnit(db.replica.preferences.odoUnit),
         vin: text(body.vin),
         type,
         engine: text(body.engine),

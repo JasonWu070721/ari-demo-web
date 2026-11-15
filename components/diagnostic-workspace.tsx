@@ -1,5 +1,9 @@
 "use client";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { DraftFlowBanner, useDraftTransfer } from "./document-drafts";
 
+import { vehicleOdometerUnit } from "@/lib/odometer";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
@@ -20,10 +24,24 @@ import { useI18n } from "./i18n-provider";
 import { Badge, Field, PageHeading } from "./ui";
 
 export function CarMdWorkspace() {
+  return (
+    <Suspense>
+      <CarMdWorkspaceQuery />
+    </Suspense>
+  );
+}
+function CarMdWorkspaceQuery() {
+  const query = useSearchParams();
+  return <CarMdWorkspaceContent key={query.toString()} />;
+}
+function CarMdWorkspaceContent() {
+  const flow = useDraftTransfer();
   const { db, reload, notify } = useWorkspace();
   const { t, dateLabel } = useI18n();
-  const [vehicleId, setVehicleId] = useState(db.vehicles[0]?.id || "");
-  const [tab, setTab] = useState<string>("Diagnostics");
+  const [vehicleId, setVehicleId] = useState(
+    flow.vehicleId || db.vehicles[0]?.id || "",
+  );
+  const [tab, setTab] = useState<string>(flow.section || "Diagnostics");
   const [report, setReport] = useState<VehicleReport | null>(null);
   const [code, setCode] = useState("P0300");
   const [error, setError] = useState("");
@@ -56,6 +74,7 @@ export function CarMdWorkspace() {
   }
   return (
     <div className="page-enter">
+      <DraftFlowBanner draftId={flow.draftId} />
       <PageHeading title="Diagnostics and Maintenance" description="">
         <Badge status="Mock response" />
         <Link className="button" href="/settings/?panel=account">
@@ -67,6 +86,7 @@ export function CarMdWorkspace() {
         <Field label={t("Select Vehicle")}>
           <select
             value={vehicleId}
+            disabled={Boolean(flow.draftId)}
             onChange={(event) => {
               setVehicleId(event.target.value);
               setReport(null);
@@ -167,6 +187,27 @@ export function CarMdWorkspace() {
                 </summary>
                 <p>{String(row.recommendation)}</p>
                 <small>{dateLabel(row.createdAt)}</small>
+                {flow.draft && (
+                  <button
+                    className="button small"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setError("");
+                      try {
+                        await flow.transfer({
+                          notes: `${String(row.code)} · ${String(row.description)}\n${String(row.recommendation)}`,
+                        });
+                      } catch (error) {
+                        setError((error as Error).message);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t("Add results to document")}
+                  </button>
+                )}
               </details>
             ))}
           </div>
@@ -276,6 +317,33 @@ export function CarMdWorkspace() {
                     ))}
                   </dl>
                   <p>{entry.notes}</p>
+                  {flow.draft && (
+                    <button
+                      className="button small"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setError("");
+                        try {
+                          await flow.transfer({
+                            notes: [
+                              entry.title,
+                              ...entry.fields.map(
+                                ([label, value]) => `${t(label)} · ${value}`,
+                              ),
+                              entry.notes,
+                            ].join("\n"),
+                          });
+                        } catch (error) {
+                          setError((error as Error).message);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      {t("Add results to document")}
+                    </button>
+                  )}
                   {tab === "Upcoming maintenance" && (
                     <button
                       className="button small"
@@ -299,7 +367,7 @@ export function CarMdWorkspace() {
                                   .find(([key]) => key === "Due mileage")?.[1]
                                   .replace(/[^0-9]/g, "") || 0,
                               ),
-                              unit: "km",
+                              unit: vehicleOdometerUnit(db, vehicle),
                               status: "Scheduled",
                               notes: entry.notes,
                             }),
@@ -764,7 +832,10 @@ export function LaborDetails({
 }) {
   const { db, reload, inspect } = useWorkspace();
   const { t } = useI18n();
-  const [source, setSource] = useState("ARI Labor Guides");
+  const flow = useDraftTransfer();
+  const [source, setSource] = useState(
+    flow.section === "ProDemand" ? "ProDemand" : "ARI Labor Guides",
+  );
   const { data: guides, error: loadError } = useSWR<LaborGuide[]>(
     ["labor-catalog", source, vehicleId],
     () =>
@@ -872,9 +943,15 @@ export function LaborDetails({
           </div>
           <Field label={t("Transfer to")}>
             <select
-              value={target}
+              value={flow.draftId ? "Current document" : target}
+              disabled={Boolean(flow.draftId)}
               onChange={(event) => setTarget(event.target.value)}
             >
+              {flow.draftId && (
+                <option value="Current document">
+                  {t("Current document")}
+                </option>
+              )}
               <option value="Job Card">{t("Job Card")}</option>
               <option value="Estimate">{t("Estimate")}</option>
             </select>
@@ -886,6 +963,15 @@ export function LaborDetails({
               setBusy(true);
               setError("");
               try {
+                if (flow.draftId) {
+                  await flow.transfer({
+                    guideId: guide.id,
+                    source,
+                    partIds: selected,
+                    includeLabor,
+                  });
+                  return;
+                }
                 const result = await api<{ id: string; target: string }>(
                   "/labor-guides/transfer",
                   {

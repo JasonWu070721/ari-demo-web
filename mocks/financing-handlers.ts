@@ -1,4 +1,5 @@
-import { refreshInvoicePaymentStatus } from "@/lib/invoice-status";
+import { canReceivePayment } from "@/lib/payments";
+import { recordInvoicePaymentChange } from "@/lib/invoice-status";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
@@ -94,6 +95,7 @@ export function financingAction(
       );
       if (
         !invoice ||
+        !canReceivePayment(invoice) ||
         Number(record.amount) > roundMoney(invoice.total - invoice.paid)
       )
         throw new Error(
@@ -113,7 +115,7 @@ export function financingAction(
         notes: "示範分期審核通過並入帳。",
       });
       invoice.paid = roundMoney(invoice.paid + Number(record.amount));
-      refreshInvoicePaymentStatus(invoice);
+      recordInvoicePaymentChange(invoice);
       invoice.paidAt = localDate();
       record.paymentId = paymentId;
       record.status = "Funded";

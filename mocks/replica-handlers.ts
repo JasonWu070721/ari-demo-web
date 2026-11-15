@@ -1,3 +1,11 @@
+import { canReceivePayment } from "@/lib/payments";
+import { documentSettings } from "@/lib/document-settings";
+import { discountAmount, type DiscountRule } from "@/lib/document-pricing";
+import {
+  documentDraftCommit,
+  finishDocumentDraft,
+} from "./document-draft-commit";
+import { normalizeOdometerUnit } from "@/lib/odometer";
 import { enqueueReviewInvitation } from "@/lib/notifications";
 import { captureNotificationTemplates } from "@/lib/notifications";
 import { addActivity } from "@/lib/activity";
@@ -9,6 +17,7 @@ import { normalizeTimeEntry } from "@/lib/time-tracking";
 import {
   validInvoiceStatus,
   refreshInvoicePaymentStatus,
+  recordInvoicePaymentChange,
 } from "@/lib/invoice-status";
 import {
   recordPurchaseCosts,
@@ -27,7 +36,7 @@ import { saveCampaign, sendCampaign } from "./campaign-handlers";
 import { financingAction } from "./financing-handlers";
 import { validateContacts } from "@/lib/campaigns";
 import { isWorkOrderStatus, workOrderStatuses } from "@/lib/workflow";
-import { netPaymentAmount } from "@/lib/payments";
+import { lastPaymentDate, netPaymentAmount } from "@/lib/payments";
 import { delay, HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import {
@@ -249,6 +258,12 @@ function readItems(value: unknown): LineItem[] {
       cost: Math.max(0, Number(item.cost) || 0),
       declined: item.declined === true,
       unit: cleanText(item.unit),
+      packageId: cleanText(item.packageId),
+      packageInstanceId: cleanText(item.packageInstanceId),
+      packageName: cleanText(item.packageName),
+      ...(Number.isFinite(item.packagePrice) && item.packagePrice >= 0
+        ? { packagePrice: item.packagePrice }
+        : {}),
       ...(typeof item.taxRate === "number" &&
       Number.isFinite(item.taxRate) &&
       item.taxRate >= 0 &&
@@ -272,6 +287,21 @@ export function documentBody(
     !db.vehicles.some((v) => v.id === vehicleId && v.customerId === customerId)
   )
     throw new Error("Choose a vehicle that belongs to the selected customer.");
+  const inspectionIds = body.inspectionIds ?? current?.inspectionIds ?? [];
+  if (
+    !Array.isArray(inspectionIds) ||
+    inspectionIds.some(
+      (id) =>
+        !db.replica.records.inspections.some(
+          (row) =>
+            row.id === id &&
+            row.vehicleId === vehicleId &&
+            row.customerId === customerId,
+        ),
+    )
+  )
+    throw new Error("Choose an inspection for this vehicle.");
+  const metadata = documentSettings(db, body, current);
   const title = cleanText(body.title ?? current?.title);
   const dueAt = body.dueAt ?? current?.dueAt;
   if (!title || !validDate(dueAt))
@@ -290,7 +320,9 @@ export function documentBody(
         Number(
           body[key] ??
             (current as unknown as Record<string, unknown>)?.[key] ??
-            0,
+            (key === "odoIn"
+              ? db.vehicles.find((row) => row.id === vehicleId)?.mileage || 0
+              : 0),
         ),
       ],
     ),
@@ -364,18 +396,44 @@ export function documentBody(
   const coupon = db.replica.records.coupons.find(
     (row) => row.code === couponCode,
   );
+  const retainingCoupon = Boolean(current && couponCode === current.couponCode);
   if (
     couponCode &&
+    !retainingCoupon &&
     (!coupon ||
       !coupon.active ||
       (coupon.expiresAt && String(coupon.expiresAt) < localDate()) ||
-      (couponCode !== current?.couponCode &&
-        Number(coupon.maxUsage) > 0 &&
+      (Number(coupon.maxUsage) > 0 &&
         Number(coupon.used || 0) >= Number(coupon.maxUsage)))
   )
     throw new Error(
       "This coupon is unavailable or has reached its usage limit.",
     );
+
+  const discountRule: DiscountRule =
+    body.discountRule === undefined
+      ? body.discount !== undefined
+        ? { type: "Fixed", source: "Manual", value: options.discount }
+        : current?.discountRule || {
+            type: "Fixed",
+            source: "Manual",
+            value: options.discount,
+          }
+      : (body.discountRule as DiscountRule);
+  const resolvedRule =
+    coupon &&
+    body.discountRule === undefined &&
+    (!current || couponCode !== current.couponCode)
+      ? {
+          type:
+            coupon.type === "Percentage"
+              ? ("Percentage" as const)
+              : ("Fixed" as const),
+          source: "Coupon" as const,
+          value: Number(coupon.value),
+        }
+      : discountRule;
+  options.discount = discountAmount(items, resolvedRule);
   const total = orderTotal(items, options);
   if (current && "paid" in current && total < current.paid)
     throw new Error(
@@ -383,11 +441,14 @@ export function documentBody(
     );
   return {
     title,
+    ...metadata,
+    inspectionIds: [...new Set(inspectionIds as string[])],
     customerId,
     vehicleId,
     dueAt: String(dueAt),
     items,
     ...options,
+    discountRule: resolvedRule,
     notes: cleanText(body.notes ?? current?.notes),
     labels: cleanText(body.labels ?? current?.labels),
     signature,
@@ -428,7 +489,9 @@ export function nextDocumentNumber(db: Database, kind: string) {
           ] || (kind === "Estimate" ? "EST" : "INV"),
         );
   const numbers = [...db.invoices, ...db.workOrders]
-    .filter((v) => v.number.startsWith(`${prefix}-`))
+    .filter((v) =>
+      v.number.toLocaleLowerCase().startsWith(`${prefix}-`.toLocaleLowerCase()),
+    )
     .map((v) => Number(v.number.split("-").at(-1)) || 0);
   const value =
     Math.max(
@@ -454,6 +517,8 @@ export const replicaHandlers = [
         "Payment must be greater than zero and cannot exceed the balance due.",
       );
     const customer = db.customers.find((c) => c.id === invoice.customerId);
+    if (!canReceivePayment(invoice))
+      return failure("This invoice status does not allow new payments.");
     if (
       payment.method === "Account Credit" &&
       (!customer || (customer.credit ?? 0) < payment.amount)
@@ -463,9 +528,9 @@ export const replicaHandlers = [
       customer.credit =
         Math.round(((customer.credit ?? 0) - payment.amount) * 100) / 100;
     invoice.paid = Math.round((invoice.paid + payment.amount) * 100) / 100;
-    invoice.paidAt = payment.createdAt;
-    refreshInvoicePaymentStatus(invoice);
+    recordInvoicePaymentChange(invoice, requestActor()?.name);
     payment.status = "Received";
+    invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
     recordLog(db, "Payment recorded.", "Payments");
     saveDatabase(db);
     return HttpResponse.json(payment);
@@ -1136,13 +1201,15 @@ export const replicaHandlers = [
         return HttpResponse.json(record, { status: 201 });
       }
       if (resource === "workOrders" || resource === "invoices") {
-        const data = documentBody(db, body);
         const kind =
           resource === "workOrders"
             ? "WorkOrder"
             : body.kind === "Estimate"
               ? "Estimate"
               : "Invoice";
+        const commit = documentDraftCommit(db, body, kind);
+        if (commit.response) return commit.response;
+        const data = documentBody(db, body);
         if (
           kind === "WorkOrder" &&
           body.status &&
@@ -1158,8 +1225,8 @@ export const replicaHandlers = [
         const baseRecord = {
           ...data,
           id: newId(resource),
-          number: nextDocumentNumber(db, kind),
-          createdAt: localDate(),
+          number: data.number || nextDocumentNumber(db, kind),
+          createdAt: data.createdAt || localDate(),
         };
         if (resource === "workOrders") {
           const record: WorkOrder = {
@@ -1176,6 +1243,7 @@ export const replicaHandlers = [
             )!;
             coupon.used = Number(coupon.used || 0) + 1;
           }
+          finishDocumentDraft(commit.draft, record);
           recordLog(db, "Created", "Job Cards");
           saveDatabase(db);
           return HttpResponse.json(record, { status: 201 });
@@ -1194,13 +1262,26 @@ export const replicaHandlers = [
           )!;
           coupon.used = Number(coupon.used || 0) + 1;
         }
+        finishDocumentDraft(commit.draft, invoice);
         recordLog(db, "Created", kind);
         saveDatabase(db);
         return HttpResponse.json(invoice, { status: 201 });
       }
       if (!(resource in coreFields)) return failure("Module not found.", 404);
       const fields = coreFields[resource as keyof typeof coreFields];
-      const data = readFields(db, fields, body);
+      const data = readFields(
+        db,
+        fields,
+        resource === "vehicles"
+          ? {
+              ...body,
+              odoUnit: normalizeOdometerUnit(
+                body.odoUnit,
+                normalizeOdometerUnit(db.replica.preferences.odoUnit),
+              ),
+            }
+          : body,
+      );
       if (
         resource === "vehicles" &&
         db.vehicles.some(
@@ -1241,8 +1322,19 @@ export const replicaHandlers = [
     if (!current) return failure("Record not found.", 404);
     try {
       const body = (await request.json()) as Record<string, unknown>;
+      const commit = documentDraftCommit(
+        db,
+        body,
+        resource === "workOrders"
+          ? "WorkOrder"
+          : (current as Invoice).kind === "Estimate"
+            ? "Estimate"
+            : "Invoice",
+        current.id,
+      );
+      if (body.draftId && commit.response) return commit.response;
       if (
-        resource === "workOrders" &&
+        (resource === "workOrders" || resource === "invoices") &&
         body.expectedVersion !== undefined &&
         Number(body.expectedVersion) !== ((current as WorkOrder).version || 1)
       )
@@ -1306,7 +1398,7 @@ export const replicaHandlers = [
         }
         if (resource === "invoices" && "paid" in current) {
           const invoice = current as Invoice;
-          Object.assign(current, data);
+          Object.assign(current, data, { version: (invoice.version || 1) + 1 });
           if (invoice.kind === "Invoice") refreshInvoicePaymentStatus(invoice);
           else
             invoice.status = String(
@@ -1338,7 +1430,12 @@ export const replicaHandlers = [
               requestActor()?.name,
             );
         }
+        for (const key of ["wipAt", "completedAt"] as const) {
+          if (resource === "workOrders" && body[key] !== undefined)
+            (current as WorkOrder)[key] = String(body[key]);
+        }
         (current as WorkOrder | Invoice).updatedAt = new Date().toISOString();
+        finishDocumentDraft(commit.draft, current as WorkOrder | Invoice);
       } else {
         const fields = coreFields[resource as keyof typeof coreFields];
         const data = readFields(
@@ -1367,7 +1464,7 @@ export const replicaHandlers = [
           return failure("An item with this SKU already exists.");
         if (
           resource === "vehicles" &&
-          body.customerId !==
+          data.customerId !==
             (current as Database["vehicles"][number]).customerId &&
           [...db.workOrders, ...db.invoices, ...db.appointments].some(
             (r) => r.vehicleId === current.id,
@@ -1487,17 +1584,11 @@ export const replicaHandlers = [
                 100,
             ) / 100,
           );
-          refreshInvoicePaymentStatus(invoice);
-          invoice.paidAt = db.payments
-            .filter(
-              (p) =>
-                p.invoiceId === invoice.id &&
-                !ids.includes(p.id) &&
-                p.status !== "Pending",
-            )
-            .map((p) => p.createdAt)
-            .sort()
-            .at(-1);
+          recordInvoicePaymentChange(invoice, requestActor()?.name);
+          invoice.paidAt = lastPaymentDate(
+            db.payments.filter((payment) => !ids.includes(payment.id)),
+            invoice.id,
+          );
           const customer = db.customers.find(
             (c) => c.id === invoice.customerId,
           );
@@ -1512,6 +1603,7 @@ export const replicaHandlers = [
     }
     for (let index = rows.length - 1; index >= 0; index--)
       if (ids.includes(String(rows[index].id))) rows.splice(index, 1);
+    reconcileNotifications(db);
     recordLog(db, "Deleted", resource);
     saveDatabase(db);
     return HttpResponse.json({ deleted: selected.length });
@@ -1641,6 +1733,11 @@ export const replicaHandlers = [
     try {
       const records = rows.map((row, index) => {
         const normalized = { ...row };
+        if (resource === "vehicles")
+          normalized.odoUnit = normalizeOdometerUnit(
+            row.odoUnit,
+            normalizeOdometerUnit(db.replica.preferences.odoUnit),
+          );
         for (const field of fields as RecordField[])
           if (field.type === "checkbox")
             normalized[field.key] =
@@ -1712,6 +1809,11 @@ export const replicaHandlers = [
       )
     )
       return failure("This employee already has a running clock.");
+    if (
+      entry.resource === "payments" &&
+      !db.invoices.some((invoice) => invoice.id === entry.record.invoiceId)
+    )
+      return failure("Invoice not found.", 404);
     if (entry.resource === "payments" && entry.record.status !== "Pending") {
       const invoice = db.invoices.find((i) => i.id === entry.record.invoiceId);
       const amount = netPaymentAmount(
@@ -1730,8 +1832,14 @@ export const replicaHandlers = [
       if (entry.record.method === "Account Credit" && customer)
         customer.credit = (customer.credit ?? 0) - amount;
       invoice.paid = Math.round((invoice.paid + amount) * 100) / 100;
-      refreshInvoicePaymentStatus(invoice);
-      invoice.paidAt = String(entry.record.createdAt);
+      recordInvoicePaymentChange(invoice, requestActor()?.name);
+      invoice.paidAt = lastPaymentDate(
+        [
+          ...db.payments,
+          entry.record as unknown as import("@/lib/types").Payment,
+        ],
+        invoice.id,
+      );
     }
     if (
       entry.resource === "accounting" &&
@@ -1745,6 +1853,7 @@ export const replicaHandlers = [
     rows.unshift(entry.record);
     db.replica.trash = db.replica.trash.filter((r) => r.id !== entry.id);
     recordLog(db, "Restored", entry.resource);
+    reconcileNotifications(db);
     saveDatabase(db);
     return HttpResponse.json({ restored: true });
   }),
@@ -2042,6 +2151,7 @@ export const replicaHandlers = [
         plate: plate || `DEMO-${db.vehicles.length + 1}`,
         year: new Date().getFullYear(),
         mileage: 0,
+        odoUnit: normalizeOdometerUnit(db.replica.preferences.odoUnit),
         vin: "",
         notes: "線上預約建立，車輛資料待進廠確認。",
       });

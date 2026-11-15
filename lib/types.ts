@@ -59,12 +59,17 @@ export interface Vehicle {
   engine?: string;
   drivenWheels?: string;
   odoUnit?: string;
+  deferredNotes?: string;
   color?: string;
   unit?: string;
   labels?: string;
 }
 
 export interface LineItem {
+  packageId?: string;
+  packageInstanceId?: string;
+  packageName?: string;
+  packagePrice?: number;
   id: string;
   name: string;
   type: "Labor" | "Part";
@@ -78,6 +83,13 @@ export interface LineItem {
 }
 
 export interface DocumentOptions {
+  discountRule?: import("./document-pricing").DiscountRule;
+  invoiceDate?: string;
+  orderDate?: string;
+  scheduledDate?: string;
+  poNumber?: string;
+  odoUnit?: import("./odometer").OdometerUnit;
+  inspectionIds?: string[];
   updatedAt?: string;
   taxBreakdown?: { id: string; name: string; rate: number; amount: number }[];
   taxRate?: number;
@@ -225,6 +237,7 @@ export interface Part {
 }
 
 export interface Payment {
+  receiptId?: string;
   id: string;
   invoiceId: string;
   amount: number;

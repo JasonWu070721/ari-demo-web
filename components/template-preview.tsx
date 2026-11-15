@@ -77,6 +77,12 @@ export function previewTargets(
   db: ReturnType<typeof useWorkspace>["db"],
   formType = "Invoice",
 ): { value: string; label: string; target: RenderTarget }[] {
+  if (formType === "Payment Receipt")
+    return (db.replica.paymentReceipts || []).map((row) => ({
+      value: row.id,
+      label: `${row.number} · ${row.customer.name}`,
+      target: { kind: "Payment" as const, id: row.id, formType },
+    }));
   if (formType === "Appointment Confirmation")
     return db.appointments.map((row) => ({
       value: row.id,

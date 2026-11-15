@@ -1,4 +1,5 @@
 "use client";
+import { normalizeOdometerUnit } from "@/lib/odometer";
 
 import { useI18n } from "./i18n-provider";
 
@@ -234,7 +235,9 @@ export function CreateDialog({ kind }: { kind: CreateKind }) {
                   defaultValue="2023"
                 />
               </Field>
-              <Field label={t("Odometer (km) *")}>
+              <Field
+                label={`${t("Odometer")} (${t(normalizeOdometerUnit(db.replica.preferences.odoUnit))}) *`}
+              >
                 <input
                   name="mileage"
                   type="number"

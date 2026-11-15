@@ -1,4 +1,9 @@
 "use client";
+import {
+  vehicleOdometerUnit,
+  serviceDistanceInterval,
+  normalizeOdometerUnit,
+} from "@/lib/odometer";
 import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -19,30 +24,44 @@ import { DocumentPreview } from "./template-preview";
 
 function ReminderEditor({
   record,
+  initialVehicleId = "",
   onClose,
 }: {
   record?: DemoRecord;
+  initialVehicleId?: string;
   onClose: () => void;
 }) {
   const { db, reload, notify } = useWorkspace();
   const { t } = useI18n();
-  const [vehicleId, setVehicleId] = useState(String(record?.vehicleId || ""));
+  const initialVehicle = db.vehicles.find(
+    (row) => row.id === (record?.vehicleId || initialVehicleId),
+  );
+  const initialUnit = normalizeOdometerUnit(
+    record?.unit,
+    vehicleOdometerUnit(db, initialVehicle),
+  );
+  const interval = Number(
+    record?.recurrenceOdo ??
+      record?.interval ??
+      serviceDistanceInterval(initialUnit),
+  );
+  const [vehicleId, setVehicleId] = useState(
+    String(record?.vehicleId || initialVehicleId),
+  );
   const [query, setQuery] = useState("");
   const [fields, setFields] = useState({
     name: String(record?.name || reminderServices[0]),
     serviceDate: String(record?.serviceDate || localDate()),
-    serviceOdometer: Number(record?.serviceOdometer || 0),
-    recurrenceMonths: Number(record?.recurrenceMonths ?? 6),
-    recurrenceOdo: Number(
-      record?.recurrenceOdo ??
-        (record?.unit === "km" ? record.interval : 5000) ??
-        5000,
+    serviceOdometer: Number(
+      record?.serviceOdometer ?? initialVehicle?.mileage ?? 0,
     ),
-    unit: ["km", "Miles", "Hours"].includes(String(record?.unit))
-      ? String(record?.unit)
-      : "km",
+    recurrenceMonths: Number(record?.recurrenceMonths ?? 6),
+    recurrenceOdo: interval,
+    unit: initialUnit,
     dueAt: String(record?.dueAt || nextServiceDate(localDate(), 6)),
-    dueMileage: Number(record?.dueMileage || 5000),
+    dueMileage: Number(
+      record?.dueMileage ?? (initialVehicle?.mileage || 0) + interval,
+    ),
     email: record?.email !== false,
     sms: record?.sms === true,
     notificationDays: Number(record?.notificationDays ?? 7),
@@ -119,8 +138,14 @@ function ReminderEditor({
                 if (row)
                   setFields((previous) => ({
                     ...previous,
+                    unit: vehicleOdometerUnit(db, row),
                     serviceOdometer: row.mileage,
-                    dueMileage: row.mileage + previous.recurrenceOdo,
+                    recurrenceOdo: serviceDistanceInterval(
+                      vehicleOdometerUnit(db, row),
+                    ),
+                    dueMileage:
+                      row.mileage +
+                      serviceDistanceInterval(vehicleOdometerUnit(db, row)),
                   }));
               }}
             >
@@ -152,7 +177,8 @@ function ReminderEditor({
                   (customer) => customer.id === vehicle.customerId,
                 )?.name
               }{" "}
-              · {vehicle.mileage.toLocaleString()} {t("km")}
+              · {vehicle.mileage.toLocaleString()}{" "}
+              {t(vehicleOdometerUnit(db, vehicle))}
             </p>
           )}
           <div className="form-grid">
@@ -306,26 +332,40 @@ function ReminderQuery() {
     <ReminderContent
       key={query.toString()}
       initialId={query.get("reminderId") || ""}
+      initialVehicleId={query.get("vehicleId") || ""}
+      createNew={query.get("new") === "1"}
     />
   );
 }
-function ReminderContent({ initialId }: { initialId: string }) {
+function ReminderContent({
+  initialId,
+  initialVehicleId,
+  createNew,
+}: {
+  initialId: string;
+  initialVehicleId: string;
+  createNew: boolean;
+}) {
   const { db, reload, notify, inspect } = useWorkspace();
   const { session } = useSession();
   const { t, dateLabel } = useI18n();
   const [tab, setTab] = useState("Uncompleted");
   const [selectedId, setSelectedId] = useState(initialId);
-  const [editing, setEditing] = useState<DemoRecord | "new">();
+  const [editing, setEditing] = useState<DemoRecord | "new" | undefined>(
+    createNew ? "new" : undefined,
+  );
+  const [deleteId, setDeleteId] = useState("");
   const [qrOpen, setQrOpen] = useState(false),
     [qr, setQr] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const rows = db.replica.records.reminders.filter(
     (row) =>
-      tab === "All" ||
-      (tab === "Completed"
-        ? row.status === "Completed"
-        : row.status !== "Completed"),
+      (!initialVehicleId || row.vehicleId === initialVehicleId) &&
+      (tab === "All" ||
+        (tab === "Completed"
+          ? row.status === "Completed"
+          : row.status !== "Completed")),
   );
   const selected = db.replica.records.reminders.find(
     (row) => row.id === selectedId,
@@ -391,10 +431,11 @@ function ReminderContent({ initialId }: { initialId: string }) {
               {
                 db.replica.records.reminders.filter(
                   (row) =>
-                    value === "All" ||
-                    (value === "Completed"
-                      ? row.status === "Completed"
-                      : row.status !== "Completed"),
+                    (!initialVehicleId || row.vehicleId === initialVehicleId) &&
+                    (value === "All" ||
+                      (value === "Completed"
+                        ? row.status === "Completed"
+                        : row.status !== "Completed")),
                 ).length
               }
               )
@@ -410,9 +451,21 @@ function ReminderContent({ initialId }: { initialId: string }) {
         <RecordGrid
           id="service-reminders"
           title="Service Reminders"
+          deleteResource={
+            hasAccess(session, "Reminders", "Delete") ? "reminders" : undefined
+          }
           rows={rows}
           columns={[
             { key: "name", label: "Service", value: (row) => String(row.name) },
+            {
+              key: "timeLeft",
+              label: "Days left",
+              value: (row) =>
+                Math.ceil(
+                  (Date.parse(String(row.dueAt)) - Date.parse(localDate())) /
+                    86400000,
+                ),
+            },
             {
               key: "vehicle",
               label: "Vehicle",
@@ -438,7 +491,17 @@ function ReminderContent({ initialId }: { initialId: string }) {
               label: "Due odometer",
               value: (row) => Number(row.dueMileage || 0),
               render: (row) =>
-                `${Number(row.dueMileage || 0).toLocaleString()} ${t(String(["km", "Miles", "Hours"].includes(String(row.unit)) ? row.unit : "km"))}`,
+                `${Number(row.dueMileage || 0).toLocaleString()} ${t(
+                  normalizeOdometerUnit(
+                    row.unit,
+                    vehicleOdometerUnit(
+                      db,
+                      db.vehicles.find(
+                        (vehicle) => vehicle.id === row.vehicleId,
+                      ),
+                    ),
+                  ),
+                )}`,
             },
             {
               key: "status",
@@ -464,6 +527,7 @@ function ReminderContent({ initialId }: { initialId: string }) {
       </section>
       {editing && (
         <ReminderEditor
+          initialVehicleId={initialVehicleId}
           record={editing === "new" ? undefined : editing}
           onClose={() => setEditing(undefined)}
         />
@@ -492,15 +556,32 @@ function ReminderContent({ initialId }: { initialId: string }) {
               {Number(selected.dueMileage || 0).toLocaleString()}{" "}
               {t(
                 String(
-                  ["km", "Miles", "Hours"].includes(String(selected.unit))
-                    ? selected.unit
-                    : "km",
+                  normalizeOdometerUnit(
+                    selected.unit,
+                    vehicleOdometerUnit(
+                      db,
+                      db.vehicles.find(
+                        (vehicle) => vehicle.id === selected.vehicleId,
+                      ),
+                    ),
+                  ),
                 ),
               )}
             </p>
             <p>{String(selected.notes || "")}</p>
             <div className="record-actions">
               <ServiceSticker id={selected.id} />
+              {hasAccess(session, "Reminders", "Delete") && (
+                <button
+                  className="button danger-outline"
+                  onClick={() => {
+                    setDeleteId(selected.id);
+                    setError("");
+                  }}
+                >
+                  {t("Delete reminder")}
+                </button>
+              )}
               <NotificationCenter reference={selected.id} />
               {hasAccess(session, "Reminders", "Edit") && (
                 <>
@@ -568,6 +649,54 @@ function ReminderContent({ initialId }: { initialId: string }) {
                 formType: "Service Reminder",
               }}
             />
+          </div>
+        </Dialog>
+      )}
+      {deleteId && (
+        <Dialog title="Delete reminder" onClose={() => setDeleteId("")}>
+          <div className="dialog-body">
+            <p>
+              {t(
+                "Move this reminder to the recycle bin and cancel its pending notifications?",
+              )}
+            </p>
+            {error && (
+              <p role="alert" className="form-error">
+                {t(error)}
+              </p>
+            )}
+          </div>
+          <div className="dialog-footer">
+            <button className="button" onClick={() => setDeleteId("")}>
+              {t("Cancel")}
+            </button>
+            <button
+              className="button danger-outline"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await api("/delete-records", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      resource: "reminders",
+                      ids: [deleteId],
+                    }),
+                  });
+                  setSelectedId("");
+                  setDeleteId("");
+                  await reload();
+                  notify("Reminder moved to the recycle bin.");
+                } catch (error) {
+                  setError((error as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t("Delete reminder")}
+            </button>
           </div>
         </Dialog>
       )}

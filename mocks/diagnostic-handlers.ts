@@ -1,3 +1,4 @@
+import { vehicleOdometerUnit } from "@/lib/odometer";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
@@ -29,7 +30,7 @@ function obdSession(): ObdSession | null {
     String(getDatabase().replica.preferences.obdSession || "null"),
   );
 }
-function laborCatalog(source = "ARI Labor Guides"): LaborGuide[] {
+export function laborCatalog(source = "ARI Labor Guides"): LaborGuide[] {
   const db = getDatabase();
   return db.replica.records.services.map((row, index) => ({
     id: row.id,
@@ -97,7 +98,7 @@ export const diagnosticHandlers = [
     const vehicle = db.vehicles.find((row) => row.id === body.vehicleId);
     if (!vehicle || !carmdSections.includes(body.section) || !body.requestId)
       return fail("Choose an existing vehicle and report.");
-    const key = `carmd.${body.vehicleId}.${body.section}`;
+    const key = `carmd.${body.vehicleId}.${body.section}.${vehicleOdometerUnit(db, vehicle)}.${vehicle.mileage}`;
     const previous = db.replica.preferences[key];
     if (previous && !body.refresh)
       return HttpResponse.json({
@@ -118,6 +119,7 @@ export const diagnosticHandlers = [
       vehicle,
       body.section,
       db.today,
+      vehicleOdometerUnit(db, vehicle),
     );
     db.replica.preferences[key] = JSON.stringify(report);
     db.replica.preferences.diagnosticCredits = credits - 1;

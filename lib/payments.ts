@@ -1,13 +1,25 @@
-import type { Payment } from "./types";
+import { excludedInvoiceStatuses } from "./invoice-status";
+import type { Invoice, Payment } from "./types";
 
 export function netPaymentAmount(
   payment: Pick<Payment, "amount" | "status" | "refundedAmount">,
 ) {
-  return ["Pending", "Voided"].includes(payment.status || "")
+  return ["Pending", "Voided", "Refunded"].includes(payment.status || "")
     ? 0
     : Math.max(0, payment.amount - (payment.refundedAmount || 0));
 }
 export const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+export function lastPaymentDate(payments: Payment[], invoiceId: string) {
+  return payments
+    .filter(
+      (payment) =>
+        payment.invoiceId === invoiceId && netPaymentAmount(payment) > 0,
+    )
+    .map((payment) => payment.createdAt)
+    .sort()
+    .at(-1);
+}
 
 export function onlinePaymentFee(
   preferences: Record<string, unknown>,
@@ -25,4 +37,12 @@ export function onlinePaymentFee(
     chargedAmount: roundMoney(amount + customerFee),
     settledAmount: roundMoney(amount + customerFee - processingFee),
   };
+}
+
+export function canReceivePayment(invoice: Invoice) {
+  return (
+    invoice.kind === "Invoice" &&
+    invoice.total > invoice.paid &&
+    !excludedInvoiceStatuses.includes(invoice.status)
+  );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { normalizeOdometerUnit } from "@/lib/odometer";
 
 import { useI18n } from "./i18n-provider";
 
@@ -374,9 +375,10 @@ export function WorkspaceDialogs() {
         title={t(modal.id ? "Edit appointment" : "New appointment")}
         fields={appointmentFields}
         initial={
-          db.appointments.find(
+          (db.appointments.find(
             (a) => a.id === modal.id,
-          ) as unknown as DemoRecord
+          ) as unknown as DemoRecord) ||
+          (modal.initial ? { id: "", ...modal.initial } : undefined)
         }
         onClose={() => setModal(null)}
         onSave={async (values) => {
@@ -399,9 +401,11 @@ export function WorkspaceDialogs() {
   if (modal.type === "document")
     return (
       <DocumentEditor
-        key={`${modal.kind}-${modal.id}`}
+        key={`${modal.kind}-${modal.id}-${modal.draft?.id || ""}-${modal.draft?.version || ""}`}
         kind={modal.kind}
         id={modal.id}
+        initial={modal.initial}
+        draft={modal.draft}
       />
     );
   if (modal.type === "edit-core")
@@ -409,11 +413,19 @@ export function WorkspaceDialogs() {
       <RecordForm
         key={`${modal.resource}-${modal.id}`}
         title={t(modal.id ? "Edit record" : "New record")}
-        fields={coreFields[modal.resource]}
+        fields={coreFields[modal.resource].map((field) =>
+          field.key === "odoUnit"
+            ? {
+                ...field,
+                default: normalizeOdometerUnit(db.replica.preferences.odoUnit),
+              }
+            : field,
+        )}
         initial={
-          db[modal.resource].find(
+          (db[modal.resource].find(
             (row) => row.id === modal.id,
-          ) as unknown as DemoRecord
+          ) as unknown as DemoRecord) ||
+          (modal.initial ? { id: "", ...modal.initial } : undefined)
         }
         onClose={() => setModal(null)}
         onSave={async (values) => {

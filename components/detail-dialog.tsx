@@ -1,4 +1,12 @@
 "use client";
+import { PaymentReceiptButton } from "./payment-receipt";
+import { DocumentMetadata } from "./document-metadata";
+import {
+  CustomerHub,
+  VehicleHub,
+  LinkedDocumentInspections,
+} from "./detail-hubs";
+import { vehicleOdometerUnit } from "@/lib/odometer";
 import { InventoryCostHistory } from "./inventory-cost-history";
 import { NotificationCenter } from "./notification-center";
 import { WorkOrderOperations } from "./work-order-operations";
@@ -200,7 +208,8 @@ function RelatedCustomerVehicle({
           {vehicle?.make} {vehicle?.model}
         </strong>
         <small>
-          {vehicle?.plate} · {vehicle?.mileage.toLocaleString()} {t("km")}
+          {vehicle?.plate} · {vehicle?.mileage.toLocaleString()}{" "}
+          {t(vehicleOdometerUnit(db, vehicle))}
         </small>
         <ArrowRight size={15} className="related-arrow" />
       </button>
@@ -245,6 +254,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           <span>·</span>
           {t("Due")} {dateLabel(order.dueAt)}
         </p>
+        <DocumentMetadata document={order} />
         <RelatedCustomerVehicle
           customerId={order.customerId}
           vehicleId={order.vehicleId}
@@ -414,14 +424,16 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
           {invoice.title}
         </h3>
         <p className="detail-meta">
-          {t("Issued")} {dateLabel(invoice.createdAt)}
+          {t("Issued")} {dateLabel(invoice.invoiceDate || invoice.createdAt)}
           <span>·</span>
           {t("Due")} {dateLabel(invoice.dueAt)}
         </p>
+        <DocumentMetadata document={invoice} />
         <RelatedCustomerVehicle
           customerId={invoice.customerId}
           vehicleId={invoice.vehicleId}
         />
+        <LinkedDocumentInspections ids={invoice.inspectionIds || []} />
         <div className="detail-section">
           <h3>{t("Service breakdown")}</h3>
           <ServiceItems items={invoice.items} options={invoice} />
@@ -547,6 +559,7 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                       {t(p.method)}
                       <small>{dateLabel(p.createdAt)}</small>
                       {p.status === "Pending" && <Badge status="Pending" />}
+                      <PaymentReceiptButton id={p.id} />
                     </span>
                     <strong>{money(p.amount)}</strong>
                   </div>
@@ -689,21 +702,22 @@ function CustomerDocuments({ customerId }: { customerId: string }) {
         ? db.invoices
             .filter((i) => i.customerId === customerId)
             .map((invoice) => (
-              <button
-                key={invoice.id}
-                className="related-list-row"
-                onClick={() => inspect("invoice", invoice.id)}
-              >
-                <span>
-                  <strong>{invoice.number}</strong>
-                  <small>
-                    {t(invoice.kind)} · {money(invoice.total)} ·{" "}
-                    {t("Balance due")} {money(invoice.total - invoice.paid)}
-                  </small>
-                </span>
-                <Badge status={invoice.status} />
+              <div key={invoice.id} className="customer-document-row">
+                <button
+                  className="related-list-row"
+                  onClick={() => inspect("invoice", invoice.id)}
+                >
+                  <span>
+                    <strong>{invoice.number}</strong>
+                    <small>
+                      {t(invoice.kind)} · {money(invoice.total)} ·{" "}
+                      {t("Balance due")} {money(invoice.total - invoice.paid)}
+                    </small>
+                  </span>
+                  <Badge status={invoice.status} />
+                </button>
                 <InvoiceStatusControl invoice={invoice} />
-              </button>
+              </div>
             ))
         : db.appointments
             .filter((a) => a.customerId === customerId)
@@ -785,6 +799,7 @@ function CustomerDetail({ customer }: { customer: Customer }) {
           <span>{t("Total billed")}</span>
         </div>
       </div>
+      <CustomerHub customer={customer} />
       <div className="detail-section">
         <h3>{t("Vehicles")}</h3>
         {vehicles.length ? (
@@ -802,7 +817,8 @@ function CustomerDetail({ customer }: { customer: Customer }) {
                   {v.make} {v.model}
                 </strong>
                 <small>
-                  {v.year} · {v.plate} · {v.mileage.toLocaleString()} {t("km")}
+                  {v.year} · {v.plate} · {v.mileage.toLocaleString()}{" "}
+                  {t(vehicleOdometerUnit(db, v))}
                 </small>
               </span>
               <ArrowRight size={16} />
@@ -902,7 +918,8 @@ function VehicleDetail({ vehicle }: { vehicle: Vehicle }) {
         <span>
           {t("Odometer")}
           <strong>
-            {vehicle.mileage.toLocaleString()} {t("km")}
+            {vehicle.mileage.toLocaleString()}{" "}
+            {t(vehicleOdometerUnit(db, vehicle))}
           </strong>
         </span>
         <span>
@@ -916,6 +933,7 @@ function VehicleDetail({ vehicle }: { vehicle: Vehicle }) {
           <strong>{orders.length}</strong>
         </span>
       </div>
+      <VehicleHub vehicle={vehicle} />
       <div className="detail-section">
         <h3>{t("Service history")}</h3>
         {orders.length ? (

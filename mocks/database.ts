@@ -1,3 +1,5 @@
+import { ensurePaymentReceipts } from "@/lib/payment-receipts";
+import { normalizeOdometerUnit } from "@/lib/odometer";
 import { recordLeadEvent } from "@/lib/leads";
 import { createBookingConfiguration } from "@/lib/booking";
 import { jobDetails } from "@/lib/job-cards";
@@ -360,7 +362,10 @@ function migrate(database: Database) {
     }
     for (const reminder of database.replica.records.reminders) {
       reminder.version ??= 1;
-      reminder.serviceDate ??= shiftDate(String(reminder.dueAt || localDate()), -180);
+      reminder.serviceDate ??= shiftDate(
+        String(reminder.dueAt || localDate()),
+        -180,
+      );
       reminder.serviceOdometer ??=
         database.vehicles.find((vehicle) => vehicle.id === reminder.vehicleId)
           ?.mileage || 0;
@@ -467,7 +472,104 @@ function migrate(database: Database) {
       referenceId: "demo-listing-appointment-0",
     });
   }
-  database.replica.schemaVersion = 8;
+  if (database.replica.schemaVersion < 9) {
+    const upgradeDefaultTemplate = (template: TemplateRecord) => {
+      const html = defaultDocumentHtml(template.type, template.style);
+      const previous = html.replace(
+        "里程 ${vehicle.milage} ${vehicle.OdoUnit}</p>",
+        "里程 ${vehicle.milage}</p>",
+      );
+      return template.channel === "Document" &&
+        template.html === previous &&
+        html !== previous
+        ? { ...template, html }
+        : template;
+    };
+    for (const row of database.replica.records.templates) {
+      const template = asTemplate(row),
+        upgraded = upgradeDefaultTemplate(template);
+      if (upgraded !== template)
+        Object.assign(row, upgraded, { version: template.version + 1 });
+    }
+    for (const row of [...database.workOrders, ...database.invoices]) {
+      if (row.templateSnapshot)
+        row.templateSnapshot = upgradeDefaultTemplate(row.templateSnapshot);
+    }
+    database.replica.documentDrafts ??= [];
+    database.replica.customerCredits ??= [];
+    for (const [index, vehicle] of database.vehicles.entries())
+      vehicle.deferredNotes ??=
+        index === 0 ? "車主希望下次保養時檢查冷氣濾網與後煞車來令片。" : "";
+    for (const vehicle of database.vehicles)
+      vehicle.odoUnit = normalizeOdometerUnit(
+        vehicle.odoUnit,
+        normalizeOdometerUnit(database.replica.preferences.odoUnit),
+      );
+  }
+  if (database.replica.schemaVersion < 10) {
+    for (const document of [...database.workOrders, ...database.invoices]) {
+      document.discountRule ??= {
+        type: "Fixed",
+        value: document.discount || 0,
+        source: "Manual",
+      };
+      document.invoiceDate ??= document.createdAt.slice(0, 10);
+      document.orderDate ??= document.invoiceDate;
+      document.odoIn ??=
+        database.vehicles.find((vehicle) => vehicle.id === document.vehicleId)
+          ?.mileage || 0;
+      document.odoUnit ??= normalizeOdometerUnit(
+        database.vehicles.find((vehicle) => vehicle.id === document.vehicleId)
+          ?.odoUnit,
+        normalizeOdometerUnit(database.replica.preferences.odoUnit),
+      );
+    }
+    const upgradeDocumentDates = (template: TemplateRecord) => {
+      const html = defaultDocumentHtml(template.type, template.style);
+      const previous = html
+        .replace(
+          "開單日期 ${date(selectedItem.OrderDate)}",
+          "開單日期 ${date(selectedItem.Date)}",
+        )
+        .replace(
+          "預定日期 ${date(selectedItem.ScheduledDate)}",
+          "預定日期 ${date(selectedItem.DueDate)}",
+        )
+        .replace("<p>採購編號 ${selectedItem.PONumber}</p>", "");
+      return template.channel === "Document" &&
+        html !== previous &&
+        template.html === previous
+        ? { ...template, html, version: template.version + 1 }
+        : template;
+    };
+    for (const row of database.replica.records.templates)
+      Object.assign(row, upgradeDocumentDates(asTemplate(row)));
+    for (const document of [...database.workOrders, ...database.invoices])
+      if (document.templateSnapshot)
+        document.templateSnapshot = upgradeDocumentDates(
+          document.templateSnapshot,
+        );
+    database.replica.documentRecoveryRequests ??= [];
+    ensurePaymentReceipts(database);
+    if (
+      !database.replica.records.templates.some(
+        (row) => row.channel === "Document" && row.type === "Payment Receipt",
+      )
+    )
+      database.replica.records.templates.push({
+        id: "template-payment-receipt",
+        createdAt: localDate(),
+        name: "付款收據模板",
+        channel: "Document",
+        type: "Payment Receipt",
+        style: "Default",
+        font: "Arial",
+        html: defaultDocumentHtml("Payment Receipt"),
+        version: 1,
+        updatedAt: new Date().toISOString(),
+      });
+  }
+  database.replica.schemaVersion = 10;
   return database;
 }
 
@@ -599,6 +701,7 @@ export function getDatabase(): Database {
 }
 
 export function saveDatabase(database: Database) {
+  ensurePaymentReceipts(database);
   memory = database;
   configureFormatting(database.replica.preferences);
   const snapshot = structuredClone(database);

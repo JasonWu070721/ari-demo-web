@@ -15,16 +15,23 @@ import { api } from "@/lib/api";
 import type { CreateKind, Database, DetailSelection } from "@/lib/types";
 
 export type WorkspaceModal =
-  | { type: "appointment"; id?: string }
+  | {
+      type: "appointment";
+      id?: string;
+      initial?: { customerId?: string; vehicleId?: string };
+    }
   | {
       type: "edit-core";
       resource: "customers" | "vehicles" | "parts";
       id?: string;
+      initial?: { customerId?: string };
     }
   | {
       type: "document";
       kind: "WorkOrder" | "Invoice" | "Estimate";
       id?: string;
+      initial?: { customerId?: string; vehicleId?: string };
+      draft?: import("@/lib/document-drafts").DocumentDraft;
     }
   | { type: "create"; kind: CreateKind }
   | { type: "detail"; selection: DetailSelection }

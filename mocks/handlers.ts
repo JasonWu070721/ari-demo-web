@@ -1,9 +1,14 @@
+import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
+import { receiptHandlers } from "./receipt-handlers";
+import { detailHubHandlers } from "./detail-hub-handlers";
+import { documentDraftHandlers } from "./document-draft-handlers";
+import { normalizeOdometerUnit } from "@/lib/odometer";
 import { captureNotificationTemplates } from "@/lib/notifications";
 import { engagementHandlers } from "./engagement-handlers";
 import { reminderHandlers } from "./reminder-handlers";
 import { notificationHandlers } from "./notification-handlers";
 import { reconcileAppointmentNotifications } from "@/lib/notifications";
-import { refreshInvoicePaymentStatus } from "@/lib/invoice-status";
+import { recordInvoicePaymentChange } from "@/lib/invoice-status";
 import { invoiceStatusHandlers } from "./invoice-status-handlers";
 import { timeTrackingHandlers } from "./time-tracking-handlers";
 import { procurementHandlers } from "./procurement-handlers";
@@ -104,6 +109,9 @@ function readItems(value: unknown): LineItem[] | null {
 }
 
 export const handlers = [
+  ...receiptHandlers,
+  ...documentDraftHandlers,
+  ...detailHubHandlers,
   ...invoiceStatusHandlers,
   ...notificationHandlers,
   ...reminderHandlers,
@@ -204,6 +212,10 @@ export const handlers = [
       plate: text(body.plate).toUpperCase(),
       year: Number(body.year),
       mileage: Number(body.mileage),
+      odoUnit: normalizeOdometerUnit(
+        body.odoUnit,
+        normalizeOdometerUnit(db.replica.preferences.odoUnit),
+      ),
       vin: text(body.vin),
       notes: text(body.notes),
     };
@@ -373,10 +385,11 @@ export const handlers = [
       invoiceId: estimate.id,
     });
     estimate.updatedAt = new Date().toISOString();
+    estimate.version = (estimate.version || 1) + 1;
     estimate.kind = "Invoice";
     estimate.status = "Unpaid";
     estimate.number = nextDocumentNumber(db, "Invoice");
-    estimate.dueAt = shiftDate(localDate(), 7);
+    estimate.dueAt ||= shiftDate(localDate(), 7);
     saveDatabase(db);
     return HttpResponse.json(estimate);
   }),
@@ -403,6 +416,8 @@ export const handlers = [
       !paymentMethods.includes(body.method as (typeof paymentMethods)[number])
     )
       return invalid("Choose a valid payment method.");
+    if (!canReceivePayment(invoice))
+      return invalid("This invoice status does not allow new payments.");
     const payDate = body.createdAt ? String(body.createdAt) : localDate();
     if (!validDate(payDate)) return invalid("Enter a valid date.");
     const customer = db.customers.find((c) => c.id === invoice.customerId);
@@ -432,7 +447,7 @@ export const handlers = [
     if (received) {
       invoice.paid = Math.round((invoice.paid + body.amount) * 100) / 100;
       invoice.paidAt = payDate;
-      refreshInvoicePaymentStatus(invoice);
+      recordInvoicePaymentChange(invoice, requestActor()?.name);
     }
     db.payments.unshift({
       id: id("payment"),
@@ -454,6 +469,7 @@ export const handlers = [
       status: received ? "Received" : "Pending",
       requestId: text(body.requestId),
     });
+    if (received) invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
     db.replica.records.activity.unshift({
       id: id("activity"),
       createdAt: new Date().toISOString(),

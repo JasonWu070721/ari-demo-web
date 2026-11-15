@@ -25,7 +25,11 @@ export function invoiceReportRow(db: Database, invoice: Invoice): DemoRecord {
   return {
     id: invoice.id,
     createdAt: invoice.createdAt,
-    date: invoice.createdAt,
+    date: invoice.invoiceDate || invoice.createdAt,
+    invoiceDate: invoice.invoiceDate || invoice.createdAt,
+    orderDate: invoice.orderDate || invoice.createdAt,
+    scheduledDate: invoice.scheduledDate || "",
+    poNumber: invoice.poNumber || "",
     number: invoice.number,
     customer: customer?.name || "",
     vehicle: vehicle ? `${vehicle.make} ${vehicle.model}` : "",

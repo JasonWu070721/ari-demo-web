@@ -12,6 +12,7 @@ export const templateStyles = [
   "Modern",
 ] as const;
 export const documentTypes = [
+  "Payment Receipt",
   "Invoice",
   "Estimate",
   "Job Card",
@@ -137,6 +138,7 @@ export interface TemplateJob {
 
 export interface RenderTarget {
   kind:
+    | "Payment"
     | "Invoice"
     | "WorkOrder"
     | "Inspection"
@@ -183,6 +185,13 @@ export const templatePlaceholders: PlaceholderDefinition[] = [
     id: "ID",
     Date: "Date",
     DueDate: "Due date",
+    PONumber: "PO number",
+    OrderDate: "Order date",
+    ScheduledDate: "Scheduled date",
+    CreatedAt: "Created date & time",
+    WIPAt: "WIP date & time",
+    CompletedAt: "Completed date & time",
+    PaidAt: "Paid date & time override",
     Status: "Status",
     Subtotal: "Subtotal",
     Tax: "Tax",
@@ -197,6 +206,26 @@ export const templatePlaceholders: PlaceholderDefinition[] = [
     discountCoupon: "Discount coupon",
     OdoIn: "ODO in",
     OdoOut: "ODO out",
+  }),
+  ...fields("Receipt", "receipt.", {
+    Number: "Receipt number",
+    TransactionId: "Transaction ID",
+    Currency: "Currency",
+    Amount: "Amount",
+    NetAmount: "Net received",
+    ChargedAmount: "Charged amount",
+    RefundedAmount: "Refunded amount",
+    Fee: "Processing fee",
+    Notes: "Notes",
+  }),
+  ...fields("Receipt allocation", "allocation.", {
+    Invoice: "Invoice",
+    Vehicle: "Vehicle",
+    Amount: "Amount",
+    Method: "Method",
+    Status: "Status",
+    NetAmount: "Net received",
+    RefundedAmount: "Refunded amount",
   }),
   ...fields("Client", "client.", {
     Name: "Name",
@@ -221,6 +250,7 @@ export const templatePlaceholders: PlaceholderDefinition[] = [
     model: "Model",
     year: "Year",
     milage: "Odometer",
+    OdoUnit: "Odometer unit",
     engine: "Engine",
     transmission: "Transmission",
     color: "Color",
@@ -363,11 +393,13 @@ export function defaultDocumentHtml(type = "Invoice", style = "Default") {
   const header =
     '<header><img data-print-option="showLogo" src="${myDetails.logo}" alt="店家標誌" width="90"><h1>${myDetails.compName}</h1><p data-print-option="showAddress">${myDetails.address}</p><p>${myDetails.phone} · ${myDetails.email}</p></header>';
   const contact =
-    '<table class="document-contact"><tbody><tr><td><h3>客戶資料</h3><p>${client.Name}</p><p>${client.Phone}</p><p>${client.Email}</p><p>${client.CompanyName} ${client.TaxID}</p><p>${client.BillingAddress}</p></td><td data-print-option="showVehicle"><h3>車輛資料</h3><p>${vehicle.year} ${vehicle.make} ${vehicle.model}</p><p data-print-option="showPlate">車牌 ${vehicle.regNum}</p><p data-print-option="showVin">VIN ${vehicle.vin}</p><p data-print-option="showMileage">里程 ${vehicle.milage}</p><p data-print-option="showEngine">${vehicle.engine}</p></td></tr></tbody></table>';
+    '<table class="document-contact"><tbody><tr><td><h3>客戶資料</h3><p>${client.Name}</p><p>${client.Phone}</p><p>${client.Email}</p><p>${client.CompanyName} ${client.TaxID}</p><p>${client.BillingAddress}</p></td><td data-print-option="showVehicle"><h3>車輛資料</h3><p>${vehicle.year} ${vehicle.make} ${vehicle.model}</p><p data-print-option="showPlate">車牌 ${vehicle.regNum}</p><p data-print-option="showVin">VIN ${vehicle.vin}</p><p data-print-option="showMileage">里程 ${vehicle.milage} ${vehicle.OdoUnit}</p><p data-print-option="showEngine">${vehicle.engine}</p></td></tr></tbody></table>';
   const meta =
     "<h2>" +
     heading +
-    '</h2><p data-print-option="showInvoiceNumber">單據編號 ${selectedItem.Number}</p><p>日期 ${date(selectedItem.Date)} <span data-print-option="showDueDate"> · 到期日 ${date(selectedItem.DueDate)}</span></p><p data-print-option="showOrderedDate">開單日期 ${date(selectedItem.Date)}</p><p data-print-option="showScheduledDate">預定日期 ${date(selectedItem.DueDate)}</p><p data-print-option="showTechnician">負責技師 ${selectedItem.TechName}</p>';
+    '</h2><p data-print-option="showInvoiceNumber">單據編號 ${selectedItem.Number}</p><p>採購編號 ${selectedItem.PONumber}</p><p>日期 ${date(selectedItem.Date)} <span data-print-option="showDueDate"> · 到期日 ${date(selectedItem.DueDate)}</span></p><p data-print-option="showOrderedDate">開單日期 ${date(selectedItem.OrderDate)}</p><p data-print-option="showScheduledDate">預定日期 ${date(selectedItem.ScheduledDate)}</p><p data-print-option="showTechnician">負責技師 ${selectedItem.TechName}</p>';
+  if (type === "Payment Receipt")
+    return `<div class="document-layout">${header}<h2>付款收據</h2><p>收據編號 \${receipt.Number}</p><p>交易編號 \${receipt.TransactionId}</p><p>付款日期 \${date(selectedItem.Date)} · 狀態 \${selectedItem.Status}</p><h3>客戶資料</h3><p>\${client.Name} · \${client.Phone}</p><p>\${client.BillingAddress}</p><table><thead><tr><th>帳單</th><th>車牌</th><th>付款方式</th><th>狀態</th><th>付款金額</th><th>目前實收</th></tr></thead><tbody><tr class="receiptClass"><td>\${allocation.Invoice}</td><td>\${allocation.Vehicle}</td><td>\${allocation.Method}</td><td>\${allocation.Status}</td><td>\${currency(allocation.Amount)}</td><td>\${currency(allocation.NetAmount)}</td></tr></tbody></table><h3>付款金額 \${currency(receipt.Amount)}</h3><p>實際支付（含費用） \${currency(receipt.ChargedAmount)}</p><p>目前實收 \${currency(receipt.NetAmount)} · 已退款 \${currency(receipt.RefundedAmount)}</p><p>幣別 \${receipt.Currency}</p><p>\${receipt.Notes}</p></div>`;
   const parts =
     '<h3 data-print-option="showGroupNames">零件明細</h3><table><thead><tr><th data-print-option="showItemNumbers">料號</th><th>品項</th><th>數量</th><th data-print-option="showPartsPrice">單價</th><th>金額</th></tr></thead><tbody><tr class="partsClass"><td data-print-option="showItemNumbers">${part.ItemNumber}</td><td>${part.Name}</td><td>${part.Quantity} <span data-print-option="showUnits">${part.Unit}</span></td><td data-print-option="showPartsPrice">${currency(part.Price)}</td><td>${currency(part.Total)}</td></tr></tbody></table>';
   const labor =

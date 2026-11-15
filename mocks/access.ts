@@ -45,6 +45,7 @@ const modules: Record<string, string> = {
   invoices: "Invoices",
   estimates: "Estimates",
   payments: "Payments",
+  "payment-receipts": "Payments",
   pos: "Payments",
   terminals: "Payments",
   accounting: "Accounting",
@@ -87,13 +88,24 @@ export async function authorizeRequest(request: Request) {
     (path.startsWith("booking/") && request.method === "GET") ||
     /^invoices\/[^/]+\/payments$/.test(path) ||
     path === "templates/render";
-  if (request.headers.get("x-demo-public") === "true" && publicPath) return;
+  if (request.headers.get("x-demo-public") === "true" && publicPath) {
+    if (path === "templates/render") {
+      const body = await request.clone().json();
+      if (body.draft || !["Invoice", "Inspection"].includes(body.target?.kind))
+        return forbidden();
+    }
+    return;
+  }
   if (!actor)
     return HttpResponse.json(
       { message: "Select a user and enter the PIN to continue." },
       { status: 401 },
     );
-  if (path.startsWith("view-preferences/")) return;
+  if (
+    path.startsWith("view-preferences/") ||
+    path.startsWith("document-drafts")
+  )
+    return;
   if (
     path === "reminders" &&
     request.method === "POST" &&
@@ -234,7 +246,7 @@ export async function authorizeRequest(request: Request) {
             .clone()
             .json()
             .catch(() => ({}));
-    if (body.kind === "Estimate" || invoice?.kind === "Estimate")
+    if (invoice ? invoice.kind === "Estimate" : body.kind === "Estimate")
       resource = "estimates";
     if (operation === "convert" && !hasAccess(actor, "Invoices", "Create"))
       return forbidden();
@@ -245,6 +257,7 @@ export async function authorizeRequest(request: Request) {
     const targetId = id === "render" ? body.target?.id : path.split("/")[3];
     const targets: Record<string, string> = {
       Invoice: "Invoices",
+      Payment: "Payments",
       WorkOrder: "Work orders",
       Inspection: "Inspections",
       Customer: "Customers",

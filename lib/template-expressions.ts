@@ -217,6 +217,16 @@ export function evaluateTemplateExpression(
           const name = (call.callee as jsep.Identifier).name;
           if (!Object.hasOwn(helpers, name))
             throw new Error("Unsupported template function.");
+          if (
+            (name === "currency" || name === "formatCurrency") &&
+            typeof values["receipt.Currency"] === "string"
+          )
+            return new Intl.NumberFormat("en-US", {
+              style: "currency",
+              currency: String(values["receipt.Currency"]),
+              minimumFractionDigits: 0,
+              maximumFractionDigits: 2,
+            }).format(Number(args[0]) || 0);
           return helpers[name](...args);
         }
         if (call.callee.type === "MemberExpression") {

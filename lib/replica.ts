@@ -897,6 +897,16 @@ export interface TrashEntry {
   deletedAt: string;
 }
 export interface ReplicaDatabase {
+  customerCredits?: import("./customer-credit").CustomerCreditEntry[];
+  paymentReceipts?: import("./payment-receipts").PaymentReceipt[];
+  documentRecoveryRequests?: {
+    requestId: string;
+    userId: string;
+    sourceId: string;
+    action: string;
+    draftId: string;
+  }[];
+  documentDrafts?: import("./document-drafts").DocumentDraft[];
   leadEvents?: import("./leads").LeadEvent[];
   notifications?: import("./notifications").DemoNotification[];
   inventoryCosts?: import("./inventory-costs").InventoryCosts;
@@ -1250,6 +1260,7 @@ export const coreFields: Record<
     },
     { key: "color", label: "Color" },
     { key: "unit", label: "Unit number" },
+    { key: "deferredNotes", label: "Deferred work", type: "textarea" },
     { key: "labels", label: "Labels" },
     { key: "doors", label: "Doors", type: "number", min: 0 },
     { key: "category", label: "Category" },

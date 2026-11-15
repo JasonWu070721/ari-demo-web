@@ -1,5 +1,6 @@
 "use client";
 
+import { PaymentReceipt, PaymentReceiptButton } from "./payment-receipt";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -7,7 +8,12 @@ import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { localDate, money } from "@/lib/format";
 import { paymentMethods } from "@/lib/replica";
-import { onlinePaymentFee, netPaymentAmount, roundMoney } from "@/lib/payments";
+import {
+  canReceivePayment,
+  onlinePaymentFee,
+  netPaymentAmount,
+  roundMoney,
+} from "@/lib/payments";
 import { hasAccess } from "@/lib/session";
 import type { Payment } from "@/lib/types";
 import { useSession } from "./session-provider";
@@ -24,11 +30,9 @@ export function PaymentForm({
   initialInvoiceId?: string;
 }) {
   const router = useRouter();
-  const { db, reload, notify } = useWorkspace();
+  const { db, reload, notify, setModal } = useWorkspace();
   const { t } = useI18n();
-  const invoices = db.invoices.filter(
-    (row) => row.kind === "Invoice" && row.total > row.paid,
-  );
+  const invoices = db.invoices.filter(canReceivePayment);
   const initialInvoice = invoices.find(
     (invoice) => invoice.id === initialInvoiceId,
   );
@@ -45,6 +49,7 @@ export function PaymentForm({
         }
       : {},
   );
+  const [receiptId, setReceiptId] = useState("");
   const [method, setMethod] = useState<Payment["method"]>("Cash");
   const [terminalId, setTerminalId] = useState("");
   const [received, setReceived] = useState(true);
@@ -64,6 +69,7 @@ export function PaymentForm({
               Number(db.replica.preferences.posFeeFixed || 0),
           )
         : 0;
+  if (receiptId) return <PaymentReceipt id={receiptId} onClose={onClose} />;
   return (
     <Dialog title="New payment" wide onClose={onClose}>
       <form
@@ -81,13 +87,16 @@ export function PaymentForm({
               setBusy(false);
               return;
             }
+            onClose();
+            setModal(null);
+            setBusy(false);
             router.push(
               `/financing/?invoiceId=${encodeURIComponent(entries[0][0])}&kind=Transaction&amount=${entries[0][1]}`,
             );
             return;
           }
           try {
-            await api("/payments/batch", {
+            const payments = await api<Payment[]>("/payments/batch", {
               method: "POST",
               body: JSON.stringify({
                 allocations: Object.entries(allocations).map(
@@ -104,7 +113,7 @@ export function PaymentForm({
             });
             await reload();
             notify("Payment recorded.");
-            onClose();
+            setReceiptId(payments[0].receiptId || payments[0].id);
           } catch (e) {
             setError(
               e instanceof Error ? e.message : "Could not save changes.",
@@ -368,6 +377,7 @@ function PaymentTransaction({
         >
           {t("View invoice")}
         </button>
+        <PaymentReceiptButton id={payment.id} />
         {payment.voidReason && <p>{payment.voidReason}</p>}
         {payment.refunds?.map((row) => (
           <article className="transaction-history" key={row.id}>

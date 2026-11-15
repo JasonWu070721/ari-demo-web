@@ -127,6 +127,7 @@ export const templateHandlers = [
       !body.target ||
       ![
         "Invoice",
+        "Payment",
         "WorkOrder",
         "Inspection",
         "Customer",

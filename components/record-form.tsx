@@ -36,7 +36,14 @@ export function RecordFields({
           const value = values[field.key] ?? field.default ?? "";
           let options = field.reference
             ? referenceOptions(db, field.reference)
-            : (field.options?.map((v) => ({ value: v, label: t(v) })) ?? []);
+            : (field.options?.map((v) => ({
+                value: v,
+                label: t(
+                  field.key === "transmission" && v === "Manual"
+                    ? "Manual transmission"
+                    : v,
+                ),
+              })) ?? []);
           if (field.reference === "vehicle" && values.customerId)
             options = options.filter((o) =>
               db.vehicles.some(

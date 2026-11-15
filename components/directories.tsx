@@ -1,4 +1,5 @@
 "use client";
+import { vehicleOdometerUnit } from "@/lib/odometer";
 
 import { ProcurementDialog } from "./procurement-dialog";
 import { InventoryParts } from "./inventory-parts";
@@ -54,6 +55,16 @@ function CoreDirectory({
     key: field.key,
     label: field.label,
     value: (row) => displayField(db, row, field),
+    render:
+      resource === "vehicles" && field.key === "mileage"
+        ? (row) =>
+            `${Number(row.mileage).toLocaleString()} ${t(
+              vehicleOdometerUnit(
+                db,
+                db.vehicles.find((vehicle) => vehicle.id === row.id),
+              ),
+            )}`
+        : undefined,
     kind:
       field.type === "money"
         ? "money"

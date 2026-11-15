@@ -1,3 +1,8 @@
+import {
+  vehicleOdometerUnit,
+  serviceDistanceInterval,
+  normalizeOdometerUnit,
+} from "./odometer";
 import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
 import { localDate } from "./format";
@@ -55,8 +60,14 @@ export function normalizeReminder(
   const months = Number(
     body.recurrenceMonths ?? current?.recurrenceMonths ?? 6,
   );
+  const unit = normalizeOdometerUnit(
+    body.unit || current?.unit,
+    vehicleOdometerUnit(db, vehicle),
+  );
   const odoInterval = Number(
-    body.recurrenceOdo ?? current?.recurrenceOdo ?? 5000,
+    body.recurrenceOdo ??
+      current?.recurrenceOdo ??
+      serviceDistanceInterval(unit),
   );
   const odometer = Number(
     body.serviceOdometer ?? current?.serviceOdometer ?? vehicle.mileage,
@@ -76,8 +87,12 @@ export function normalizeReminder(
   )
     throw new Error("Choose valid reminder dates, odometer and lead time.");
   nextServiceDate(serviceDate, months);
-  const unit = String(body.unit || current?.unit || "km");
-  if (!["km", "Miles", "Hours"].includes(unit))
+  if (
+    body.unit &&
+    !["km", "KM", "Miles", "miles", "Hours", "hours"].includes(
+      String(body.unit),
+    )
+  )
     throw new Error("Choose a valid odometer unit.");
   const name = String(body.name || "").trim();
   if (!name) throw new Error("A service name is required.");

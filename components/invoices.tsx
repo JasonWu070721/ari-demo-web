@@ -64,7 +64,12 @@ function InvoicesContent({
       value: (i) => publicInvoiceStatus(i),
       kind: "status",
     },
-    { key: "date", label: "Date", value: (i) => i.createdAt, kind: "date" },
+    {
+      key: "date",
+      label: "Date",
+      value: (i) => i.invoiceDate || i.createdAt,
+      kind: "date",
+    },
     {
       key: "vehicle",
       label: "Vehicle",
@@ -203,7 +208,7 @@ function InvoicesContent({
           "paid",
           "balance",
         ]}
-        dateValue={(i) => i.createdAt}
+        dateValue={(i) => i.invoiceDate || i.createdAt}
         deleteResource="invoices"
         onOpen={(i) => inspect("invoice", i.id)}
         onEdit={(i) => setModal({ type: "document", kind: i.kind, id: i.id })}

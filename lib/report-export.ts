@@ -1,3 +1,4 @@
+import { vehicleOdometerUnit } from "./odometer";
 import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
 
@@ -128,6 +129,7 @@ export function exportSourceData(
     return {
       rows: db.vehicles.map((row) => ({
         ...row,
+        odoUnit: vehicleOdometerUnit(db, row),
         createdAt: "",
         customer:
           db.customers.find((customer) => customer.id === row.customerId)
@@ -140,6 +142,7 @@ export function exportSourceData(
         { key: "year", label: "Year" },
         { key: "vin", label: "VIN" },
         { key: "mileage", label: "Mileage" },
+        { key: "odoUnit", label: "Odometer unit" },
         { key: "customer", label: "Customer" },
       ],
     };
@@ -206,7 +209,10 @@ export async function downloadPdf(report: ExportReport, filename: string) {
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit);
   const font = await document.embedFont(await response.arrayBuffer(), {
-    subset: true,
+    // The bundled CJK font loses glyph outlines with fontkit subsetting.
+    subset: false,
+    // Localized digit alternates are absent from pdf-lib's Unicode map.
+    features: { locl: false },
   });
   document.setTitle(report.title);
   document.setAuthor(report.shop);
@@ -242,10 +248,17 @@ export async function downloadPdf(report: ExportReport, filename: string) {
     function heading() {
       page.drawText(report.shop, { x: 40, y: 556, size: 11, font });
       page.drawText(report.title, { x: 40, y: 528, size: 18, font });
-      page.drawText(report.subtitle, { x: 40, y: 507, size: 9, font });
+      const subtitle = wrap(report.subtitle, 762, 9);
+      subtitle.forEach((line, index) =>
+        page.drawText(line, { x: 40, y: 507 - index * 12, size: 9, font }),
+      );
+      const headerBottom = Math.min(
+        468,
+        507 - Math.max(0, subtitle.length - 1) * 12 - 40,
+      );
       page.drawRectangle({
         x: 40,
-        y: 468,
+        y: headerBottom,
         width: 762,
         height: 26,
         color: rgb(0.91, 0.94, 0.91),
@@ -253,12 +266,12 @@ export async function downloadPdf(report: ExportReport, filename: string) {
       fields.forEach((field, index) =>
         page.drawText(field.label, {
           x: 45 + index * width,
-          y: 477,
+          y: headerBottom + 9,
           size: 9,
           font,
         }),
       );
-      y = 462;
+      y = headerBottom - 6;
     }
     heading();
     for (const row of report.rows) {

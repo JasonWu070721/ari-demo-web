@@ -61,6 +61,7 @@ export function setInvoiceStatus(
     actor,
   });
   invoice.status = status;
+  if (status === "Paid") invoice.paidAt = now;
   invoice.manualStatus = true;
   invoice.statusChangedAt = now;
   invoice.updatedAt = now;
@@ -80,4 +81,27 @@ export function refreshInvoicePaymentStatus(invoice: Invoice) {
   )
     return;
   invoice.status = invoice.paid >= invoice.total ? "Paid" : "Unpaid";
+}
+
+export function recordInvoicePaymentChange(
+  invoice: Invoice,
+  actor = "示範系統",
+) {
+  const previous = publicInvoiceStatus(invoice);
+  refreshInvoicePaymentStatus(invoice);
+  const next = publicInvoiceStatus(invoice);
+  const now = new Date().toISOString();
+  if (previous !== next) {
+    invoice.statusHistory ??= [];
+    invoice.statusHistory.unshift({
+      id: crypto.randomUUID(),
+      from: previous,
+      to: next,
+      date: now,
+      actor,
+    });
+    invoice.statusChangedAt = now;
+  }
+  invoice.version = (invoice.version || 1) + 1;
+  invoice.updatedAt = now;
 }

@@ -1,3 +1,4 @@
+import { vehicleOdometerUnit } from "./odometer";
 import { excludedInvoiceStatuses } from "./invoice-status";
 import {
   accountingBalance,
@@ -201,10 +202,13 @@ function rowDate(
     createdAt: string;
     updatedAt?: unknown;
     paidAt?: unknown;
+    invoiceDate?: unknown;
     date?: unknown;
   },
   basis: string,
 ) {
+  if (basis === "Invoice Date")
+    return dateOnly(String(row.invoiceDate || row.date || row.createdAt));
   if (basis === "Paid Date") return dateOnly(String(row.paidAt || ""));
   if (basis === "Updated Date")
     return dateOnly(String(row.updatedAt || row.date || row.createdAt));
@@ -998,6 +1002,7 @@ export function buildReport(db: Database, options: ReportOptions): ReportData {
   if (options.key === "vehicles") {
     data.rows = db.vehicles.map((row) => ({
       ...row,
+      odoUnit: vehicleOdometerUnit(db, row),
       id: row.id,
       createdAt:
         row.createdAt ||
@@ -1027,6 +1032,7 @@ export function buildReport(db: Database, options: ReportOptions): ReportData {
       field("engine", "Engine"),
       field("color", "Color"),
       field("mileage", "Mileage"),
+      field("odoUnit", "Odometer unit"),
       field("plate", "Plate"),
       field("vin", "VIN"),
       field("unit", "Unit number"),

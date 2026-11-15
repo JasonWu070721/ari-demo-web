@@ -1,4 +1,7 @@
 "use client";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { DraftFlowBanner, useDraftTransfer } from "./document-drafts";
 
 import {
   CarMdWorkspace,
@@ -18,17 +21,34 @@ import { useI18n } from "./i18n-provider";
 import { Badge, Field, PageHeading } from "./ui";
 
 export function LaborGuides() {
+  return (
+    <Suspense>
+      <LaborGuidesQuery />
+    </Suspense>
+  );
+}
+function LaborGuidesQuery() {
+  const query = useSearchParams();
+  return <LaborGuidesContent key={query.toString()} />;
+}
+function LaborGuidesContent() {
+  const flow = useDraftTransfer();
   const { db, reload, inspect } = useWorkspace();
   const { t } = useI18n();
-  const [vehicleId, setVehicleId] = useState(db.vehicles[0]?.id ?? "");
+  const [vehicleId, setVehicleId] = useState(
+    flow.vehicleId || db.vehicles[0]?.id || "",
+  );
   const [selected, setSelected] = useState<string[]>([]);
-  const [tab, setTab] = useState("Services");
+  const [tab, setTab] = useState(
+    flow.section === "ProDemand" ? "Parts" : flow.section || "Services",
+  );
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [answer, setAnswer] = useState("");
   return (
     <div className="page-enter">
+      <DraftFlowBanner draftId={flow.draftId} />
       <PageHeading title="Labor Guides" description="">
         <button
           className="button"
@@ -47,6 +67,10 @@ export function LaborGuides() {
             setBusy(true);
             setError("");
             try {
+              if (flow.draftId) {
+                await flow.transfer({ serviceIds: selected });
+                return;
+              }
               const order = await api<WorkOrder>("/labor-guides/work-order", {
                 method: "POST",
                 body: JSON.stringify({ vehicleId, serviceIds: selected }),
@@ -63,13 +87,16 @@ export function LaborGuides() {
           }}
         >
           <Wrench size={16} />
-          {t("Create Job Card")}
+          {t(
+            flow.draftId ? "Add selected items to document" : "Create Job Card",
+          )}
         </button>
       </PageHeading>
       <section className="panel diagnostic-selector">
         <Field label={t("Select Vehicle")}>
           <select
             value={vehicleId}
+            disabled={Boolean(flow.draftId)}
             onChange={(e) => setVehicleId(e.target.value)}
           >
             {db.vehicles.map((v) => (

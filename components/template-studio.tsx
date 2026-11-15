@@ -63,6 +63,7 @@ import { RichTextEditor, readImage } from "./rich-text-editor";
 import { EmailTemplateBuilder } from "./email-template-builder";
 
 const names: Record<string, string> = {
+  "Payment Receipt": "付款收據",
   Invoice: "維修發票",
   Estimate: "維修估價",
   "Job Card": "施工單",

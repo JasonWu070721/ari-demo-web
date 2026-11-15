@@ -1,3 +1,9 @@
+import {
+  normalizeOdometerUnit,
+  serviceDistanceInterval,
+  odometerUnitText,
+  type OdometerUnit,
+} from "./odometer";
 import type { Vehicle } from "./types";
 import { shiftDate } from "./format";
 
@@ -27,8 +33,11 @@ export function sampleVehicleReport(
   vehicle: Vehicle,
   section: CarmdSection,
   today: string,
+  unit: OdometerUnit = normalizeOdometerUnit(vehicle.odoUnit),
 ): VehicleReport {
-  const nextMileage = Math.ceil((vehicle.mileage + 1) / 5000) * 5000;
+  const interval = serviceDistanceInterval(unit);
+  const unitText = odometerUnitText(unit);
+  const nextMileage = Math.ceil((vehicle.mileage + 1) / interval) * interval;
   const entries: Record<CarmdSection, VehicleReport["entries"]> = {
     "VIN information": [
       {
@@ -49,8 +58,11 @@ export function sampleVehicleReport(
         id: "service-oil",
         title: "機油與濾芯定期保養",
         fields: [
-          ["Interval", "每 5,000 公里 / 6 個月"],
-          ["Current mileage", `${vehicle.mileage.toLocaleString()} km`],
+          ["Interval", `每 ${interval.toLocaleString()} ${unitText} / 6 個月`],
+          [
+            "Current mileage",
+            `${vehicle.mileage.toLocaleString()} ${unitText}`,
+          ],
           ["Estimated labor", "1.0 小時"],
         ],
         notes: "檢查油水、外觀滲漏、胎壓與底盤，完成後記錄保養里程。",
@@ -59,7 +71,7 @@ export function sampleVehicleReport(
         id: "service-brakes",
         title: "煞車與輪胎檢查",
         fields: [
-          ["Interval", "每 10,000 公里"],
+          ["Interval", `每 ${(interval * 2).toLocaleString()} ${unitText}`],
           ["Estimated labor", "0.5 小時"],
         ],
         notes: "記錄煞車片厚度、輪胎磨耗與車主描述的異音。",
@@ -70,10 +82,10 @@ export function sampleVehicleReport(
         id: "upcoming-oil",
         title: "下次定期保養",
         fields: [
-          ["Due mileage", `${nextMileage.toLocaleString()} km`],
+          ["Due mileage", `${nextMileage.toLocaleString()} ${unitText}`],
           [
             "Distance remaining",
-            `${(nextMileage - vehicle.mileage).toLocaleString()} km`,
+            `${(nextMileage - vehicle.mileage).toLocaleString()} ${unitText}`,
           ],
           ["Due date", shiftDate(today, 90)],
         ],
@@ -83,7 +95,10 @@ export function sampleVehicleReport(
         id: "upcoming-coolant",
         title: "冷卻系統檢查",
         fields: [
-          ["Due mileage", `${(nextMileage + 10000).toLocaleString()} km`],
+          [
+            "Due mileage",
+            `${(nextMileage + interval * 2).toLocaleString()} ${unitText}`,
+          ],
           ["Due date", shiftDate(today, 180)],
         ],
         notes: "檢查冷卻液液位、軟管外觀及維修紀錄。",
@@ -156,7 +171,10 @@ export function sampleVehicleReport(
               ? "里程已超過示範保固範圍"
               : "待確認起始日期",
           ],
-          ["Current mileage", `${vehicle.mileage.toLocaleString()} km`],
+          [
+            "Current mileage",
+            `${vehicle.mileage.toLocaleString()} ${unitText}`,
+          ],
         ],
         notes: "此頁提供示範保固欄位與查閱流程。",
       },

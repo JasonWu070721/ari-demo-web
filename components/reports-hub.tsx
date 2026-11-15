@@ -350,6 +350,7 @@ function ReportContent({
                     >
                       {[
                         "Created Date",
+                        "Invoice Date",
                         "Updated Date",
                         ...([
                           "profit",

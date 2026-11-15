@@ -1,3 +1,5 @@
+import { documentsZhTW } from "./translations/documents-zh-TW";
+import { connectionsZhTW } from "./translations/connections-zh-TW";
 import { fulfillmentZhTW } from "./translations/fulfillment-zh-TW";
 import { workflowsZhTW } from "./translations/workflows-zh-TW";
 import { completionZhTW } from "./translations/completion-zh-TW";
@@ -22,7 +24,9 @@ export function translate(
 ) {
   const template =
     locale === "zh-TW"
-      ? (fulfillmentZhTW[message] ??
+      ? (documentsZhTW[message] ??
+        connectionsZhTW[message] ??
+        fulfillmentZhTW[message] ??
         workflowsZhTW[message] ??
         completionZhTW[message] ??
         operationsZhTW[message] ??

@@ -77,7 +77,7 @@ export function TemplatePreview({ record }: { record: DemoRecord }) {
   );
 }
 
-function Conversation({ record }: { record: DemoRecord }) {
+export function Conversation({ record }: { record: DemoRecord }) {
   const { db, reload, notify } = useWorkspace();
   const { t, dateLabel } = useI18n();
   const [message, setMessage] = useState("");

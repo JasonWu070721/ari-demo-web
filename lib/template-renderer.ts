@@ -1,3 +1,9 @@
+import { receiptContext } from "./payment-receipts";
+import {
+  normalizeOdometerUnit,
+  vehicleOdometerUnit,
+  odometerUnitText,
+} from "./odometer";
 import { stickerDimensions } from "./sticker-presets";
 import {
   evaluateTemplateExpression,
@@ -162,7 +168,7 @@ export function sanitizeTemplateHtml(html: string) {
         data.attrValue = data.attrValue
           .split(/\s+/)
           .filter((name) =>
-            /^(document-layout|document-contact|totals|grand-total|service-sticker|partsClass|laborClass|diagClass|statementClass|historyClass|template-[a-z-]+)$/.test(
+            /^(document-layout|document-contact|totals|grand-total|service-sticker|partsClass|laborClass|diagClass|statementClass|historyClass|receiptClass|template-[a-z-]+)$/.test(
               name,
             ),
           )
@@ -292,6 +298,7 @@ function lineContext(
 }
 
 function buildContext(db: Database, target: RenderTarget): RenderContext {
+  if (target.kind === "Payment") return receiptContext(db, target.id);
   const preferences = db.replica.preferences;
   const invoice =
     target.kind === "Invoice"
@@ -399,7 +406,14 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
     "selectedItem.TypeOfForm": documentTypeNames[type] || type,
     "selectedItem.Number": number,
     "selectedItem.id": number,
-    "selectedItem.Date": date,
+    "selectedItem.Date": document?.invoiceDate || date,
+    "selectedItem.PONumber": document?.poNumber || "",
+    "selectedItem.OrderDate": document?.orderDate || date,
+    "selectedItem.ScheduledDate": document?.scheduledDate || due,
+    "selectedItem.CreatedAt": document?.createdAt || date,
+    "selectedItem.WIPAt": order?.wipAt || "",
+    "selectedItem.CompletedAt": order?.completedAt || "",
+    "selectedItem.PaidAt": invoice?.paidAt || "",
     "selectedItem.DueDate": due,
     "selectedItem.Status":
       (
@@ -462,7 +476,10 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
     "vehicle.make": vehicle?.make || "",
     "vehicle.model": vehicle?.model || "",
     "vehicle.year": vehicle?.year || "",
-    "vehicle.milage": vehicle?.mileage || 0,
+    "vehicle.milage": document?.odoIn ?? vehicle?.mileage ?? 0,
+    "vehicle.OdoUnit": odometerUnitText(
+      document?.odoUnit || vehicleOdometerUnit(db, vehicle),
+    ),
     "vehicle.engine": vehicle?.engine || "",
     "vehicle.transmission": vehicle?.transmission || "",
     "vehicle.color": vehicle?.color || "",
@@ -504,12 +521,8 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
     "coupon.ExpiresAt": String(coupon?.expiresAt || ""),
     "coupon.Description": String(coupon?.name || ""),
     "reminder.Interval": Number(reminder?.interval || 0),
-    "reminder.Unit": String(
-      reminder?.unit === "Miles"
-        ? "英里"
-        : reminder?.unit === "Hours"
-          ? "小時"
-          : "公里",
+    "reminder.Unit": odometerUnitText(
+      normalizeOdometerUnit(reminder?.unit, vehicleOdometerUnit(db, vehicle)),
     ),
     "reminder.DueOdometer": Number(reminder?.dueMileage || 0),
     sticker_title: String(preferences.stickerTitle || "下次保養提醒"),

@@ -1,4 +1,5 @@
-import { refreshInvoicePaymentStatus } from "@/lib/invoice-status";
+import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
+import { recordInvoicePaymentChange } from "@/lib/invoice-status";
 import { onlinePaymentFee } from "@/lib/payments";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
@@ -110,6 +111,7 @@ export const paymentHandlers = [
       allocations.some(
         (row) =>
           !row.invoice ||
+          !canReceivePayment(row.invoice) ||
           !Number.isFinite(row.amount) ||
           row.amount <= 0 ||
           Math.abs(row.amount - roundMoney(row.amount)) > 0.00001 ||
@@ -182,8 +184,7 @@ export const paymentHandlers = [
       if (received) {
         row.invoice!.paid = roundMoney(row.invoice!.paid + row.amount);
         row.invoice!.paidAt = createdAt;
-        row.invoice!.status =
-          row.invoice!.paid >= row.invoice!.total ? "Paid" : "Unpaid";
+        recordInvoicePaymentChange(row.invoice!, requestActor()?.name);
       }
       return {
         id: crypto.randomUUID(),
@@ -223,6 +224,9 @@ export const paymentHandlers = [
       };
     });
     db.payments.unshift(...rows);
+    if (received)
+      for (const row of allocations)
+        row.invoice!.paidAt = lastPaymentDate(db.payments, row.invoiceId);
     log("Batch payment recorded");
     saveDatabase(db);
     return HttpResponse.json(rows, { status: 201 });
@@ -270,7 +274,7 @@ export const paymentHandlers = [
         409,
       );
     invoice.paid = roundMoney(Math.max(0, invoice.paid - amount));
-    refreshInvoicePaymentStatus(invoice);
+    recordInvoicePaymentChange(invoice, requestActor()?.name);
     if (!invoice.paid) delete invoice.paidAt;
     if (payment.method === "Account Credit") {
       const customer = db.customers.find(
@@ -300,6 +304,7 @@ export const paymentHandlers = [
         requestId: body.requestId,
       });
     }
+    invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
     log(body.action === "Void" ? "Payment voided" : "Payment refunded");
     saveDatabase(db);
     return HttpResponse.json(payment);

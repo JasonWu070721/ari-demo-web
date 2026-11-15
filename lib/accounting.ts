@@ -95,6 +95,9 @@ export function accountingView(
     ...db,
     replica: {
       ...db.replica,
+      documentDrafts: (db.replica.documentDrafts || []).filter(
+        (row) => row.userId === session?.userId,
+      ),
       records: {
         ...db.replica.records,
         accounting: visibleAccounting(db.replica.records.accounting, session),

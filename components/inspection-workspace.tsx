@@ -1,4 +1,7 @@
 "use client";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { DraftFlowBanner, useDraftTransfer } from "./document-drafts";
 
 /* eslint-disable @next/next/no-img-element -- Editor previews display browser-local image data URLs. */
 
@@ -557,11 +560,15 @@ export function InspectionEditor({
   record,
   initialTemplate = "",
   initialOrder,
+  initialContext,
+  lockVehicle = false,
   onClose,
 }: {
   record?: DemoRecord;
   initialTemplate?: string;
   initialOrder?: import("@/lib/types").WorkOrder;
+  initialContext?: { customerId: string; vehicleId: string };
+  lockVehicle?: boolean;
   onClose: () => void;
 }) {
   const { db, reload, notify } = useWorkspace();
@@ -573,10 +580,20 @@ export function InspectionEditor({
     String(record?.templateId || initialTemplate),
   );
   const [customer, setCustomer] = useState(
-    String(record?.customerId || initialOrder?.customerId || ""),
+    String(
+      record?.customerId ||
+        initialOrder?.customerId ||
+        initialContext?.customerId ||
+        "",
+    ),
   );
   const [vehicle, setVehicle] = useState(
-    String(record?.vehicleId || initialOrder?.vehicleId || ""),
+    String(
+      record?.vehicleId ||
+        initialOrder?.vehicleId ||
+        initialContext?.vehicleId ||
+        "",
+    ),
   );
   const [results, setResults] = useState<InspectionResult[]>(() =>
     initialTemplate && !record
@@ -729,6 +746,7 @@ export function InspectionEditor({
             <Field label={t("Client")}>
               <select
                 required
+                disabled={lockVehicle}
                 value={customer}
                 onChange={(event) => {
                   setCustomer(event.target.value);
@@ -746,6 +764,7 @@ export function InspectionEditor({
             <Field label={t("Vehicle")}>
               <select
                 required
+                disabled={lockVehicle}
                 value={vehicle}
                 onChange={(event) => setVehicle(event.target.value)}
               >
@@ -1112,9 +1131,31 @@ export function InspectionEditor({
 }
 
 export function InspectionsPage() {
+  return (
+    <Suspense>
+      <InspectionsPageQuery />
+    </Suspense>
+  );
+}
+function InspectionsPageQuery() {
+  const query = useSearchParams();
+  return <InspectionsPageContent key={query.toString()} />;
+}
+function InspectionsPageContent() {
+  const flow = useDraftTransfer();
   const { db } = useWorkspace();
   const { t } = useI18n();
-  const [editing, setEditing] = useState<DemoRecord | "new" | null>(null);
+  const query = useSearchParams();
+  const initialVehicle = db.vehicles.find((row) => row.id === flow.vehicleId);
+  const [editing, setEditing] = useState<DemoRecord | "new" | null>(
+    query.get("new") === "1"
+      ? "new"
+      : db.replica.records.inspections.find(
+          (row) => row.id === query.get("inspectionId"),
+        ) || null,
+  );
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const columns: GridColumn<DemoRecord>[] = [
     {
       key: "number",
@@ -1158,6 +1199,7 @@ export function InspectionsPage() {
   ];
   return (
     <div className="page-enter">
+      <DraftFlowBanner draftId={flow.draftId} />
       <PageHeading title="Inspections" description="">
         <Link className="button" href="/settings/?panel=inspectionTemplates">
           {t("Inspection templates")}
@@ -1170,7 +1212,9 @@ export function InspectionsPage() {
       <RecordGrid
         id="inspections"
         title="Inspections"
-        rows={db.replica.records.inspections}
+        rows={db.replica.records.inspections.filter(
+          (row) => !flow.vehicleId || row.vehicleId === flow.vehicleId,
+        )}
         columns={columns}
         initialColumns={[
           "number",
@@ -1185,8 +1229,53 @@ export function InspectionsPage() {
         onEdit={(row) => setEditing(row)}
         deleteResource="inspections"
       />
+      {error && (
+        <p role="alert" className="form-error">
+          {t(error)}
+        </p>
+      )}
+      {flow.draft && (
+        <section className="panel inspection-transfer-list">
+          <h2>{t("Attach an inspection")}</h2>
+          {db.replica.records.inspections
+            .filter((row) => row.vehicleId === flow.vehicleId)
+            .map((row) => (
+              <div className="related-list-row" key={row.id}>
+                <span>
+                  {String(row.number)} · {t(String(row.status))}
+                </span>
+                <button
+                  className="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError("");
+                    try {
+                      await flow.transfer({ inspectionId: row.id });
+                    } catch (error) {
+                      setError((error as Error).message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {t("Attach and return")}
+                </button>
+              </div>
+            ))}
+        </section>
+      )}
       {editing && (
         <InspectionEditor
+          lockVehicle={Boolean(flow.draftId)}
+          initialContext={
+            initialVehicle
+              ? {
+                  vehicleId: initialVehicle.id,
+                  customerId: initialVehicle.customerId,
+                }
+              : undefined
+          }
           record={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
         />

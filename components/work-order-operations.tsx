@@ -91,7 +91,9 @@ export function WorkOrderOperations({
     (appointment) => appointment.workOrderId === order.id,
   );
   const inspections = db.replica.records.inspections.filter(
-    (inspection) => inspection.workOrderId === order.id,
+    (inspection) =>
+      inspection.workOrderId === order.id ||
+      order.inspectionIds?.includes(inspection.id),
   );
   const reminders = db.replica.records.reminders.filter(
     (reminder) => reminder.workOrderId === order.id,

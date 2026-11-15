@@ -1,10 +1,22 @@
 "use client";
+import { DocumentRecovery } from "./document-recovery";
+import { draftEditorUrl } from "./document-drafts";
+import { useSession } from "./session-provider";
+import { hasAccess } from "@/lib/session";
+import { dateTimeInput } from "@/lib/document-settings";
+import {
+  discountAmount,
+  packageItems,
+  type DiscountRule,
+} from "@/lib/document-pricing";
 import { workOrderStatuses } from "@/lib/workflow";
 
-import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { vehicleOdometerUnit, type OdometerUnit } from "@/lib/odometer";
+import type { DocumentDraft, DocumentDraftValues } from "@/lib/document-drafts";
+import { useRef, useState, type FormEvent } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import {
   defaultLaborPrice,
   defaultItemTax,
@@ -22,45 +34,114 @@ import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
 
 export function DocumentEditor({
-  kind,
+  kind: initialKind,
   id,
+  initial,
+  draft,
 }: {
   kind: "WorkOrder" | "Invoice" | "Estimate";
   id?: string;
+  initial?: { customerId?: string; vehicleId?: string };
+  draft?: DocumentDraft;
 }) {
   const { db, setModal, reload, notify } = useWorkspace();
+  const { session } = useSession();
+  const [kind, setKind] = useState(initialKind);
   const { t } = useI18n();
+  const router = useRouter(),
+    pathname = usePathname();
+  const formRef = useRef<HTMLFormElement>(null);
+  const draftRef = useRef(draft);
+  const draftId = useRef(draft?.id || crypto.randomUUID());
   const current =
     kind === "WorkOrder"
       ? db.workOrders.find((o) => o.id === id)
       : db.invoices.find((i) => i.id === id);
-  const [customerId, setCustomerId] = useState(current?.customerId ?? "");
-  const [vehicleId, setVehicleId] = useState(current?.vehicleId ?? "");
+  const [customerId, setCustomerId] = useState(
+    draft?.values.customerId ??
+      current?.customerId ??
+      initial?.customerId ??
+      "",
+  );
+  const [vehicleId, setVehicleId] = useState(
+    draft?.values.vehicleId ?? current?.vehicleId ?? initial?.vehicleId ?? "",
+  );
+  const initialCustomer = db.customers.find((row) => row.id === customerId);
   const [items, setItems] = useState<LineItem[]>(
-    current?.items.map((i) => ({ ...i })) ?? [
-      {
-        id: "new-1",
-        name: "",
-        type: "Labor",
-        quantity: 1,
-        price: defaultLaborPrice(db, current?.customerId || ""),
-        cost:
-          defaultLaborPrice(db, current?.customerId || "") *
-          (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
-        taxRate: defaultItemTax(db, "Labor", current?.customerId || ""),
-      },
-    ],
+    draft?.values.items ??
+      current?.items.map((i) => ({ ...i })) ?? [
+        {
+          id: "new-1",
+          name: "",
+          type: "Labor",
+          quantity: 1,
+          price: defaultLaborPrice(
+            db,
+            draft?.values.customerId ||
+              current?.customerId ||
+              initial?.customerId ||
+              "",
+          ),
+          cost:
+            defaultLaborPrice(
+              db,
+              draft?.values.customerId ||
+                current?.customerId ||
+                initial?.customerId ||
+                "",
+            ) *
+            (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
+          taxRate: defaultItemTax(
+            db,
+            "Labor",
+            draft?.values.customerId ||
+              current?.customerId ||
+              initial?.customerId ||
+              "",
+          ),
+        },
+      ],
   );
   const [taxRate, setTaxRate] = useState(
-    current?.taxRate ?? Number(db.replica.preferences.taxRate ?? 0),
+    draft?.values.taxRate ??
+      current?.taxRate ??
+      (initialCustomer?.taxExempt
+        ? 0
+        : Number(db.replica.preferences.taxRate ?? 0)),
   );
-  const [discount, setDiscount] = useState(current?.discount ?? 0);
+  const [discountRule, setDiscountRule] = useState<DiscountRule>(() => {
+    if (draft?.values.discountRule || current?.discountRule)
+      return structuredClone(
+        (draft?.values.discountRule || current?.discountRule)!,
+      );
+    if (draft || current)
+      return {
+        type: "Fixed",
+        value: draft?.values.discount ?? current?.discount ?? 0,
+        source: "Manual",
+      };
+    return initialCustomer?.discount
+      ? {
+          type: "Percentage",
+          value: initialCustomer.discount,
+          source: "Customer",
+        }
+      : { type: "Fixed", value: 0, source: "Manual" };
+  });
+  const discountValid =
+    Number.isFinite(discountRule.value) &&
+    discountRule.value >= 0 &&
+    (discountRule.type !== "Percentage" || discountRule.value <= 100);
+  const discount = discountValid ? discountAmount(items, discountRule) : 0;
   const [otherOverride, setOther] = useState<number | undefined>(
-    current?.other,
+    draft ? draft.values.otherOverride : current?.other,
   );
-  const [couponCode, setCouponCode] = useState(current?.couponCode || "");
+  const [couponCode, setCouponCode] = useState(
+    draft?.values.couponCode ?? current?.couponCode ?? "",
+  );
   const [answers, setAnswers] = useState<DisclosureAnswer[]>(
     () =>
+      draft?.values.answers ??
       current?.disclosureAnswers ??
       readRules<DisclosureField>(db.replica.preferences.disclosureFields)
         .filter(
@@ -74,20 +155,48 @@ export function DocumentEditor({
         })),
   );
   const [dueDate, setDueDate] = useState(
-    current?.dueAt ||
+    draft?.values.dueDate ||
+      current?.dueAt ||
       documentDueDate(
-        String(db.replica.preferences.paymentTerms || "Net 30"),
+        initialCustomer?.paymentTerms ||
+          String(db.replica.preferences.paymentTerms || "Net 30"),
         localDate(),
       ),
   );
-  const [display, setDisplay] = useState("Detailed");
-  const [openedVersion] = useState((current as WorkOrder | undefined)?.version);
+  const [odoUnit, setOdoUnit] = useState<OdometerUnit>(
+    draft?.values.odoUnit ??
+      current?.odoUnit ??
+      vehicleOdometerUnit(
+        db,
+        db.vehicles.find((row) => row.id === vehicleId),
+      ),
+  );
+  const [odoIn, setOdoIn] = useState(
+    String(
+      draft?.values.fields.odoIn ??
+        current?.odoIn ??
+        db.vehicles.find((row) => row.id === vehicleId)?.mileage ??
+        0,
+    ),
+  );
+  const [odoOut, setOdoOut] = useState(
+    String(draft?.values.fields.odoOut ?? current?.odoOut ?? 0),
+  );
+  const [display, setDisplay] = useState(draft?.values.display || "Detailed");
+  const [openedVersion] = useState(
+    draft?.sourceVersion ?? current?.version ?? 1,
+  );
+  const [inspectionIds, setInspectionIds] = useState<string[]>(
+    draft?.values.inspectionIds || current?.inspectionIds || [],
+  );
   const [catalog, setCatalog] = useState("");
   const [selectedPart, setSelectedPart] = useState("");
   const [selectedService, setSelectedService] = useState("");
   const [selectedPackage, setSelectedPackage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recoveryId, setRecoveryId] = useState("");
+  const [recoveryValues, setRecoveryValues] = useState<DocumentDraftValues>();
   const label = kind === "WorkOrder" ? "Job Card" : kind;
   const subtotal = items.reduce(
     (sum, item) => sum + (item.declined ? 0 : item.quantity * item.price),
@@ -96,7 +205,9 @@ export function DocumentEditor({
   const recurring = recurringTotal(db, subtotal, taxRate);
   const other = otherOverride ?? recurring.total;
   const otherTax =
-    otherOverride === undefined ? recurring.tax : current?.otherTax || 0;
+    otherOverride === undefined
+      ? recurring.tax
+      : (draft?.values.otherTax ?? current?.otherTax ?? 0);
   const total = orderTotal(items, { taxRate, discount, other, otherTax });
   const paid = current && "paid" in current ? current.paid : 0;
   const profit =
@@ -169,25 +280,140 @@ export function DocumentEditor({
         },
       ]);
   }
+  function draftValues(): DocumentDraftValues {
+    const fields = Object.fromEntries(
+      Array.from(new FormData(formRef.current!).entries()).map(
+        ([key, value]) => [key, String(value)],
+      ),
+    );
+    return {
+      customerId,
+      vehicleId,
+      items,
+      fields,
+      taxRate,
+      discount,
+      discountRule,
+      otherOverride,
+      otherTax,
+      couponCode,
+      answers,
+      dueDate,
+      display,
+      inspectionIds,
+      odoUnit,
+    };
+  }
+  async function saveDraft() {
+    const next = await api<DocumentDraft>("/document-drafts", {
+      method: "POST",
+      body: JSON.stringify({
+        id: draftId.current,
+        kind,
+        documentId: id,
+        sourceVersion: openedVersion,
+        values: draftValues(),
+        returnPath: draftRef.current?.returnPath || pathname,
+        expectedVersion: draftRef.current?.version,
+      }),
+    });
+    draftRef.current = next;
+    await reload();
+    return next;
+  }
+  async function openRelated(path: string, section = "") {
+    if (!vehicleId || !customerId) {
+      setError("Choose a customer and vehicle before opening related tools.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await saveDraft();
+      setModal(null);
+      const params = new URLSearchParams({ draft: saved.id, vehicleId });
+      if (section) params.set("section", section);
+      router.push(`${path}?${params}`);
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function openRecovery() {
+    setBusy(true);
+    setError("");
+    const values = draftValues();
+    try {
+      try {
+        await saveDraft();
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 409)) throw error;
+      }
+      setRecoveryValues(values);
+      setRecoveryId(draftRef.current?.id || draftId.current);
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     const form = Object.fromEntries(new FormData(event.currentTarget));
     const resource = kind === "WorkOrder" ? "workOrders" : "invoices";
+    const convert =
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+      "convert";
     try {
-      const record = await api<WorkOrder | Invoice>(
+      if (draftRef.current) {
+        const remote = await api<DocumentDraft>(
+          `/document-drafts/${draftRef.current.id}`,
+        );
+        if (remote.status === "Saved" && remote.savedRecordId) {
+          if (
+            kind !== remote.kind ||
+            JSON.stringify(draftValues()) !== JSON.stringify(remote.values)
+          )
+            throw new ApiError(
+              "This draft was already saved. Review your changes before continuing.",
+              409,
+            );
+          if (convert && kind === "Estimate")
+            await api<Invoice>(`/invoices/${remote.savedRecordId}/convert`, {
+              method: "POST",
+            });
+          await reload();
+          setModal({
+            type: "detail",
+            selection: {
+              kind: remote.kind === "WorkOrder" ? "work-order" : "invoice",
+              id: remote.savedRecordId,
+            },
+          });
+          return;
+        }
+      }
+      await saveDraft();
+      let record = await api<WorkOrder | Invoice>(
         `/editor/${resource}${id ? `/${id}` : ""}`,
         {
           method: id ? "PATCH" : "POST",
           body: JSON.stringify({
             ...form,
             kind,
-            expectedVersion: kind === "WorkOrder" ? openedVersion : undefined,
+            expectedVersion: openedVersion,
+            draftId: draftRef.current?.id,
+            expectedDraftVersion: draftRef.current?.version,
+            inspectionIds,
+            odoUnit,
             customerId,
             vehicleId,
             taxRate,
             discount,
+            discountRule,
             other,
             otherTax,
             couponCode,
@@ -196,6 +422,10 @@ export function DocumentEditor({
           }),
         },
       );
+      if (convert && kind === "Estimate")
+        record = await api<Invoice>(`/invoices/${record.id}/convert`, {
+          method: "POST",
+        });
       await reload();
       notify("Document saved.");
       setModal({
@@ -207,6 +437,8 @@ export function DocumentEditor({
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save changes.");
+      if (e instanceof ApiError && [404, 409].includes(e.status))
+        await openRecovery();
     } finally {
       setBusy(false);
     }
@@ -223,14 +455,166 @@ export function DocumentEditor({
       onClose={() => setModal(null)}
     >
       <form
+        ref={formRef}
         className="document-editor-form"
         action="/api/v1/editor"
         method="post"
         onSubmit={save}
       >
+        {id && (!current || openedVersion !== (current.version || 1)) && (
+          <div className="document-stale-warning" role="alert">
+            <p>
+              {t(
+                "The original document has changed. Review the latest version before saving.",
+              )}
+            </p>
+            <button
+              className="button"
+              type="button"
+              disabled={busy}
+              onClick={() => void openRecovery()}
+            >
+              {t("Resolve document conflict")}
+            </button>
+          </div>
+        )}
         <div className="document-editor">
           <div className="document-editor-main">
             <div className="form-grid">
+              <details className="full-width document-settings">
+                <summary>{t("Document settings")}</summary>
+                <div className="form-grid">
+                  <Field label={t("Form type")}>
+                    <select
+                      value={kind}
+                      disabled={Boolean(id)}
+                      onChange={(event) => {
+                        const next = event.target.value as typeof kind;
+                        setKind(next);
+                        setAnswers(
+                          readRules<DisclosureField>(
+                            db.replica.preferences.disclosureFields,
+                          )
+                            .filter(
+                              (field) =>
+                                next !== "WorkOrder" &&
+                                (field.showOn === "Both" ||
+                                  field.showOn === next),
+                            )
+                            .map((field) => ({
+                              ...field,
+                              value:
+                                answers.find((row) => row.id === field.id)
+                                  ?.value ??
+                                (field.type === "Checkbox" ? false : ""),
+                            })),
+                        );
+                      }}
+                    >
+                      <option value="WorkOrder">{t("Job Card")}</option>
+                      <option value="Invoice">{t("Invoice")}</option>
+                      <option value="Estimate">{t("Estimate")}</option>
+                    </select>
+                  </Field>
+                  <Field label={t("Document number")}>
+                    <input
+                      name="number"
+                      required={Boolean(id)}
+                      defaultValue={
+                        draft?.values.fields.number ?? current?.number ?? ""
+                      }
+                      placeholder={t("Automatic numbering")}
+                    />
+                  </Field>
+                  <Field label={t("PO number")}>
+                    <input
+                      name="poNumber"
+                      defaultValue={
+                        draft?.values.fields.poNumber ?? current?.poNumber ?? ""
+                      }
+                    />
+                  </Field>
+                  <Field label={t("Invoice date")}>
+                    <input
+                      type="date"
+                      name="invoiceDate"
+                      required
+                      defaultValue={
+                        draft?.values.fields.invoiceDate ??
+                        current?.invoiceDate ??
+                        current?.createdAt.slice(0, 10) ??
+                        localDate()
+                      }
+                    />
+                  </Field>
+                  <Field label={t("Order date")}>
+                    <input
+                      type="date"
+                      name="orderDate"
+                      required
+                      defaultValue={
+                        draft?.values.fields.orderDate ??
+                        current?.orderDate ??
+                        current?.createdAt.slice(0, 10) ??
+                        localDate()
+                      }
+                    />
+                  </Field>
+                  <Field label={t("Scheduled date")}>
+                    <input
+                      type="date"
+                      name="scheduledDate"
+                      defaultValue={
+                        draft?.values.fields.scheduledDate ??
+                        current?.scheduledDate ??
+                        ""
+                      }
+                    />
+                  </Field>
+                  <Field label={t("Created date & time")}>
+                    <input
+                      type="datetime-local"
+                      name="createdAt"
+                      required
+                      defaultValue={dateTimeInput(
+                        draft?.values.fields.createdAt ??
+                          current?.createdAt ??
+                          localDate(),
+                      )}
+                    />
+                  </Field>
+                  {kind === "WorkOrder" &&
+                    (
+                      [
+                        ["wipAt", "WIP date & time"],
+                        ["completedAt", "Completed date & time"],
+                      ] as const
+                    ).map(([name, label]) => (
+                      <Field key={name} label={t(label)}>
+                        <input
+                          type="datetime-local"
+                          name={name}
+                          defaultValue={dateTimeInput(
+                            draft?.values.fields[name] ??
+                              (current as WorkOrder | undefined)?.[name],
+                          )}
+                        />
+                      </Field>
+                    ))}
+                  {kind === "Invoice" && (
+                    <Field label={t("Paid date & time override")}>
+                      <input
+                        type="datetime-local"
+                        name="paidAt"
+                        defaultValue={dateTimeInput(
+                          draft?.values.fields.paidAt ??
+                            (current as Invoice | undefined)?.paidAt,
+                        )}
+                      />
+                    </Field>
+                  )}
+                </div>
+              </details>
               <Field label={t("Select Client")}>
                 <select
                   name="customerId"
@@ -242,6 +626,10 @@ export function DocumentEditor({
                     );
                     setCustomerId(e.target.value);
                     setVehicleId("");
+                    setInspectionIds([]);
+                    setOdoUnit(vehicleOdometerUnit(db));
+                    setOdoIn("0");
+                    setOdoOut("0");
                     if (!current) {
                       setDueDate(
                         documentDueDate(
@@ -265,11 +653,12 @@ export function DocumentEditor({
                         ? 0
                         : Number(db.replica.preferences.taxRate ?? 0),
                     );
-                    setDiscount(
-                      customer?.discount
-                        ? (subtotal * customer.discount) / 100
-                        : 0,
-                    );
+                    setCouponCode("");
+                    setDiscountRule({
+                      type: "Percentage",
+                      source: "Customer",
+                      value: Number(customer?.discount || 0),
+                    });
                   }}
                 >
                   <option value="">{t("Select…")}</option>
@@ -285,7 +674,23 @@ export function DocumentEditor({
                   name="vehicleId"
                   required
                   value={vehicleId}
-                  onChange={(e) => setVehicleId(e.target.value)}
+                  onChange={(e) => {
+                    setVehicleId(e.target.value);
+                    setOdoUnit(
+                      vehicleOdometerUnit(
+                        db,
+                        db.vehicles.find((row) => row.id === e.target.value),
+                      ),
+                    );
+                    setInspectionIds([]);
+                    setOdoIn(
+                      String(
+                        db.vehicles.find((row) => row.id === e.target.value)
+                          ?.mileage || 0,
+                      ),
+                    );
+                    setOdoOut("0");
+                  }}
                 >
                   <option value="">{t("Select…")}</option>
                   {db.vehicles
@@ -297,9 +702,26 @@ export function DocumentEditor({
                     ))}
                 </select>
               </Field>
+              {inspectionIds.length > 0 && (
+                <p className="full-width">
+                  {t("Linked inspections")} ·{" "}
+                  {inspectionIds
+                    .map(
+                      (id) =>
+                        db.replica.records.inspections.find(
+                          (row) => row.id === id,
+                        )?.number || id,
+                    )
+                    .join(", ")}
+                </p>
+              )}
               <div className="full-width">
                 <Field label={t("Service title *")}>
-                  <input name="title" required defaultValue={current?.title} />
+                  <input
+                    name="title"
+                    required
+                    defaultValue={draft?.values.fields.title ?? current?.title}
+                  />
                 </Field>
               </div>
             </div>
@@ -307,29 +729,55 @@ export function DocumentEditor({
               <details>
                 <summary className="button">{t("Inspect & Diagnose")}</summary>
                 <div className="editor-link-menu">
-                  <Link href="/inspections/" onClick={() => setModal(null)}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openRelated("/inspections/")}
+                  >
                     {t("Vehicle Inspection")}
-                  </Link>
-                  <Link href="/diagnose/" onClick={() => setModal(null)}>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openRelated("/diagnose/")}
+                  >
                     {t("Issues Found or Reported")}
-                  </Link>
-                  <Link href="/labor-guides/" onClick={() => setModal(null)}>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openRelated("/labor-guides/")}
+                  >
                     {t("Labor Guides")}
-                  </Link>
+                  </button>
                 </div>
               </details>
               <details>
                 <summary className="button">{t("Integrations")}</summary>
                 <div className="editor-link-menu">
-                  <Link href="/diagnose/" onClick={() => setModal(null)}>
-                    {t("AI Diagnose & Maintenance")}
-                  </Link>
-                  <Link
-                    href="/settings/?panel=integrations"
-                    onClick={() => setModal(null)}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openRelated("/diagnose/")}
                   >
-                    {t("ProDemand Application")}
-                  </Link>
+                    {t("AI Diagnose & Maintenance")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openRelated("/labor-guides/", "Parts")}
+                  >
+                    {t("M1 Parts & Labor Guides")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void openRelated("/labor-guides/", "ProDemand")
+                    }
+                  >
+                    {t("ProDemand")}
+                  </button>
                 </div>
               </details>
             </div>
@@ -436,14 +884,21 @@ export function DocumentEditor({
                       className="button"
                       disabled={!selectedPackage}
                       onClick={() => {
-                        const pack = db.replica.records.packages.find(
-                          (p) => p.id === selectedPackage,
-                        );
-                        if (!pack) return;
-                        if (Array.isArray(pack.partIds))
-                          pack.partIds.forEach(addPart);
-                        if (Array.isArray(pack.serviceIds))
-                          pack.serviceIds.forEach(addService);
+                        try {
+                          const added = packageItems(
+                            db,
+                            selectedPackage,
+                            customerId,
+                          );
+                          setItems((rows) => [
+                            ...rows.filter(
+                              (row) => row.name.trim() || row.partId,
+                            ),
+                            ...added,
+                          ]);
+                        } catch (error) {
+                          setError((error as Error).message);
+                        }
                       }}
                     >
                       {t("Add package")}
@@ -488,6 +943,12 @@ export function DocumentEditor({
                                 updateItem(item.id, "name", e.target.value)
                               }
                             />
+                            {item.packageName && (
+                              <small className="package-item-label">
+                                {item.packageName} ·{" "}
+                                {t("Package price allocated")}
+                              </small>
+                            )}
                           </label>
                           <label>
                             <span>{t("Quantity")}</span>
@@ -614,30 +1075,28 @@ export function DocumentEditor({
               {t("Add line item")}
             </button>
             <div className="form-grid editor-extra-fields">
-              <Field label={t("ODO in")}>
+              <Field label={`${t("ODO in")} (${t(odoUnit)})`}>
                 <input
                   name="odoIn"
                   type="number"
                   min="0"
-                  defaultValue={
-                    current?.odoIn ??
-                    db.vehicles.find((v) => v.id === vehicleId)?.mileage ??
-                    0
-                  }
+                  value={odoIn}
+                  onChange={(event) => setOdoIn(event.target.value)}
                 />
               </Field>
-              <Field label={t("ODO out")}>
+              <Field label={`${t("ODO out")} (${t(odoUnit)})`}>
                 <input
                   name="odoOut"
                   type="number"
                   min="0"
-                  defaultValue={current?.odoOut ?? 0}
+                  value={odoOut}
+                  onChange={(event) => setOdoOut(event.target.value)}
                 />
               </Field>
               <Field label={t("Labels")}>
                 <input
                   name="labels"
-                  defaultValue={current?.labels}
+                  defaultValue={draft?.values.fields.labels ?? current?.labels}
                   list="document-labels"
                 />
                 <datalist id="document-labels">
@@ -654,7 +1113,9 @@ export function DocumentEditor({
                     (kind !== "WorkOrder" &&
                       db.replica.preferences.requireSignature === true)
                   }
-                  defaultValue={current?.signature}
+                  defaultValue={
+                    draft?.values.fields.signature ?? current?.signature
+                  }
                   placeholder={t("Type customer name")}
                 />
               </Field>
@@ -663,7 +1124,7 @@ export function DocumentEditor({
                   <textarea
                     name="notes"
                     rows={3}
-                    defaultValue={current?.notes}
+                    defaultValue={draft?.values.fields.notes ?? current?.notes}
                   />
                 </Field>
               </div>
@@ -689,7 +1150,11 @@ export function DocumentEditor({
                 <Field label={t("Job Status")}>
                   <select
                     name="status"
-                    defaultValue={current?.status ?? "Scheduled"}
+                    defaultValue={
+                      draft?.values.fields.status ??
+                      current?.status ??
+                      "Scheduled"
+                    }
                   >
                     {workOrderStatuses(db).map((status) => (
                       <option key={status} value={status}>
@@ -701,7 +1166,11 @@ export function DocumentEditor({
                 <Field label={t("Technician")}>
                   <select
                     name="technician"
-                    defaultValue={(current as WorkOrder)?.technician ?? ""}
+                    defaultValue={
+                      draft?.values.fields.technician ??
+                      (current as WorkOrder)?.technician ??
+                      ""
+                    }
                   >
                     <option value="">{t("Unassigned")}</option>
                     {db.replica.records.employees.map((e) => (
@@ -714,7 +1183,11 @@ export function DocumentEditor({
                 <Field label={t("Priority")}>
                   <select
                     name="priority"
-                    defaultValue={(current as WorkOrder)?.priority ?? "Normal"}
+                    defaultValue={
+                      draft?.values.fields.priority ??
+                      (current as WorkOrder)?.priority ??
+                      "Normal"
+                    }
                   >
                     <option value="Normal">{t("Normal")}</option>
                     <option value="High">{t("High")}</option>
@@ -723,7 +1196,12 @@ export function DocumentEditor({
               </>
             ) : kind === "Estimate" ? (
               <Field label={t("Status")}>
-                <select name="status" defaultValue={current?.status ?? "Draft"}>
+                <select
+                  name="status"
+                  defaultValue={
+                    draft?.values.fields.status ?? current?.status ?? "Draft"
+                  }
+                >
                   {["Draft", "Sent", "Approved"].map((status) => (
                     <option key={status} value={status}>
                       {t(status)}
@@ -758,16 +1236,53 @@ export function DocumentEditor({
                 }}
               />
             </Field>
-            <Field label={t("Discount amount")}>
+            <Field label={t("Discount type")}>
+              <select
+                value={discountRule.type}
+                onChange={(event) => {
+                  setCouponCode("");
+                  setDiscountRule({
+                    type: event.target.value as DiscountRule["type"],
+                    value: 0,
+                    source: "Manual",
+                  });
+                }}
+              >
+                <option value="Fixed">{t("Fixed amount")}</option>
+                <option value="Percentage">{t("Percentage")}</option>
+              </select>
+            </Field>
+            <Field
+              label={t(
+                discountRule.type === "Percentage"
+                  ? "Discount (%)"
+                  : "Discount amount",
+              )}
+            >
               <input
                 type="number"
                 min="0"
-                max={subtotal}
+                max={discountRule.type === "Percentage" ? 100 : undefined}
                 step="any"
-                value={discount}
-                onChange={(e) => setDiscount(Number(e.target.value))}
+                value={discountRule.value}
+                onChange={(event) => {
+                  setCouponCode("");
+                  setDiscountRule({
+                    ...discountRule,
+                    source: "Manual",
+                    value: Number(event.target.value),
+                  });
+                }}
               />
             </Field>
+            {!discountValid && (
+              <p className="form-error" role="alert">
+                {t("Choose a valid discount type and value.")}
+              </p>
+            )}
+            <p className="discount-summary">
+              {t("Calculated discount")} · {money(discount)}
+            </p>
             <Field label={t("Discount coupon")}>
               <select
                 value={
@@ -780,12 +1295,17 @@ export function DocumentEditor({
                     (c) => c.id === e.target.value,
                   );
                   setCouponCode(String(coupon?.code || ""));
-                  setDiscount(
+                  setDiscountRule(
                     coupon
-                      ? coupon.type === "Percentage"
-                        ? (subtotal * Number(coupon.value)) / 100
-                        : Number(coupon.value)
-                      : 0,
+                      ? {
+                          type:
+                            coupon.type === "Percentage"
+                              ? "Percentage"
+                              : "Fixed",
+                          value: Number(coupon.value),
+                          source: "Coupon",
+                        }
+                      : { type: "Fixed", value: 0, source: "Manual" },
                   );
                 }}
               >
@@ -818,7 +1338,9 @@ export function DocumentEditor({
             <Field label={t("Template")}>
               <select
                 name="templateId"
-                defaultValue={current?.templateId ?? ""}
+                defaultValue={
+                  draft?.values.fields.templateId ?? current?.templateId ?? ""
+                }
               >
                 <option value="">{t("Default")}</option>
                 {current?.templateId &&
@@ -905,18 +1427,67 @@ export function DocumentEditor({
         )}
         <div className="dialog-footer">
           <button
+            className="button"
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                await saveDraft();
+                notify("Document draft saved.");
+              } catch (error) {
+                setError((error as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t("Save draft")}
+          </button>
+          <button
             type="button"
             className="button"
             onClick={() => setModal(null)}
           >
             {t("Cancel")}
           </button>
+          {id &&
+            kind === "Estimate" &&
+            hasAccess(session, "Invoices", "Create") && (
+              <button
+                type="submit"
+                name="documentAction"
+                value="convert"
+                className="button"
+                disabled={busy}
+              >
+                {t("Save & Convert to invoice")}
+              </button>
+            )}
           <button type="submit" className="button primary" disabled={busy}>
             <Save size={16} />
             {t(busy ? "Saving…" : "Save & Preview")}
           </button>
         </div>
       </form>
+      {recoveryId && recoveryValues && (
+        <DocumentRecovery
+          draftId={recoveryId}
+          kind={kind}
+          values={recoveryValues}
+          onClose={() => setRecoveryId("")}
+          onRecovered={(next) => {
+            router.replace(draftEditorUrl(next));
+            setModal({
+              type: "document",
+              kind: next.kind,
+              id: next.documentId,
+              draft: next,
+            });
+          }}
+        />
+      )}
     </Dialog>
   );
 }

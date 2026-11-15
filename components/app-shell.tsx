@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   Bell,
   ChevronRight,
@@ -23,6 +23,7 @@ import { useWorkspace } from "./workspace-provider";
 import { WorkspaceDialogs } from "./workspace-dialogs";
 import { LanguageSelect } from "./language-select";
 import { ModuleIcon } from "./module-icon";
+import { DocumentDrafts } from "./document-drafts";
 import { Avatar } from "./ui";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -220,6 +221,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main-content" className="main-content">
+          <Suspense>
+            <DocumentDrafts />
+          </Suspense>
           {children}
         </main>
         <footer className="workspace-footer">
