@@ -1,0 +1,62 @@
+# 預約、通知、檢查與服務提醒
+
+[返回文件索引](../README.md) · 功能 ID SCH-01～SCH-04、INS-01～INS-02、REM-01～REM-02
+
+## 預約日曆
+
+`/appointments/` 提供日／週／月檢視、日期切換、技師篩選、多日預約、服務時間、顏色、搜尋與新增／編輯。可確認、報到、完成、取消，再由預約建立工單、報價或發票，保留關聯與避免重複轉單。
+
+預約帶入客戶、車輛、服務、技師、開始時間與時長。表單與車主預約共用時段驗證，包含店家開放日、午休、店休、服務時間及容量。
+
+主要來源為 [appointments.tsx](../../components/appointments.tsx)、[booking.ts](../../lib/booking.ts) 及 [booking-handlers.ts](../../mocks/booking-handlers.ts)。
+
+## 線上預約設定與車主預約
+
+設定的 Online booking 提供以下連動項目。
+
+| 設定 | 影響 |
+| --- | --- |
+| 欄位 | 可見、必填、自訂欄位、客戶及車輛資料 |
+| 服務 | 可選工資服務、自訂服務、服務時長與標題 |
+| 營業時間 | 每週開放、開始／結束、午休與指定店休日 |
+| 容量與時段 | 同時預約上限、slot 間隔、最早提前時數 |
+| 多日與智慧時長 | 多日呈現及依服務推算時長 |
+| 外觀與聯絡 | 文字顏色、強調色、背景、聯絡方式及頁面形式 |
+
+`/booking/` 根據設定呈現可填欄位、服務、日期及可用時段。容量按同時重疊的最高預約數計算，可處理相接但未同時重疊的時段。送出前重新驗證，使用 requestId 避免重試產生重複預約。
+
+成功後建立或關聯客戶與車輛、建立預約與 Lead，並排入確認通知。此預約頁與管理端位於同一份私人網站，資料保存在同來源瀏覽器內。
+
+## 通知與重試
+
+[notifications.ts](../../lib/notifications.ts) 管理確認、預約提醒、服務提醒及評價邀請。排程保存來源、預計發送時間、目的地、狀態、嘗試次數、錯誤與訊息／模板快照。
+
+預約新建、變更時間、取消或刪除時會重新對齊通知。已取消的來源可取消待送通知。通知中心可查看、處理到期佇列、模擬送達及重試失敗項目。自動處理以網頁啟動或操作時的示範佇列為基礎。
+
+發送設定、可用聯絡資料與模板影響結果，成功後保留當次寄送內容。重試以來源事件及 requestId 避免重複排程。實作位於 [notification-handlers.ts](../../mocks/notification-handlers.ts) 與 [notification-center.tsx](../../components/notification-center.tsx)。
+
+## 檢查模板與 DVI
+
+`/inspections/` 提供檢查列表、建立／編輯、模板套用、結果填寫、車損／備註、照片、完成、模擬寄送及文件預覽。設定中的檢查模板管理分類與項目，可重新排序並供後續新檢查套用。
+
+檢查結果保存各項狀態、說明及附件。圖片以瀏覽器本機資料保存，重新整理後仍可預覽。模板或來源記錄的修改經版本檢查處理。
+
+檢查可從工單、客戶、車輛或文件草稿的上下文開啟。選取完成結果帶回原草稿時，保存 inspectionIds 及相應維修資訊。工單詳情可開啟已連結的檢查，客戶入口可查看對應結果。
+
+資料 parser 與舊檢查欄位相容處理位於 [inspections.ts](../../lib/inspections.ts)，UI 與專用 API 位於 [inspection-workspace.tsx](../../components/inspection-workspace.tsx) 及 [inspection-handlers.ts](../../mocks/inspection-handlers.ts)。
+
+## 服務提醒
+
+`/service-reminders/` 提供日期／里程到期篩選、服務、車主、車輛與狀態。可新增、編輯、預覽提醒、排程／模擬發送、完成、建立工單及刪除。刪除使用正常回收流程，來源變動會重新對齊待發通知。
+
+提醒可依已知服務日期、月數及里程間隔計算下次服務日期與里程，包含機油、輪胎及一般保養等示範項目。日期與月份計算會處理月底，里程使用車輛單位。已發送提醒保留訊息快照，轉工單以相同來源保留關聯及重試結果。
+
+主要來源為 [service-reminders.ts](../../lib/service-reminders.ts)、[service-reminders-workspace.tsx](../../components/service-reminders-workspace.tsx) 及 [reminder-handlers.ts](../../mocks/reminder-handlers.ts)。
+
+## 保養貼紙
+
+提醒與相關詳情可開啟 Service Sticker，選擇預設尺寸、顯示店家標誌、下次日期與里程，預覽及列印。尺寸定義位於 [sticker-presets.ts](../../lib/sticker-presets.ts)，模板也可使用 Service Reminder 的相關佔位符。
+
+## 驗收順序
+
+先設定營業時間、午休與同時容量，再從 `/booking/` 建立有效及衝突時段。回管理端確認預約與 Lead，修改或取消後檢查通知。由預約轉工單，建立檢查並帶回文件，再建立服務提醒，依序驗證發送、完成、刪除及貼紙列印。

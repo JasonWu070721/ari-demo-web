@@ -1,0 +1,132 @@
+# MSW API 合約
+
+[返回文件索引](README.md) · [完整路由目錄](api-routes.md)
+
+## 共用規則
+
+業務 API 基底為 `/api/v1`，使用 JSON body。UI 透過 [lib/api.ts](../lib/api.ts) 呼叫，MSW 在瀏覽器攔截。handler 註冊順序由 [mocks/handlers.ts](../mocks/handlers.ts) 決定，專用 handler 排在通用資源 handler 前。
+
+| 項目 | 合約 |
+| --- | --- |
+| 登入 | `POST /session/login`，body 為 `{ "userId": "users-1", "pin": "1234" }`，回傳 token |
+| 示範 session | header `x-demo-session`，目前分頁 token 保存在 sessionStorage |
+| 車主流程 | `x-demo-public: true` 用於 booking／client portal 的指定 API，模板預覽僅允許 Invoice／Inspection 目標及已存模板 |
+| 版本檢查 | 各版本化資源傳入 `expectedVersion`，文件另可傳 `expectedDraftVersion` |
+| 重試 | 對需要去重的操作沿用相同 `requestId`，草稿提交另使用 `draftId` 保存成功結果 |
+| 錯誤 | JSON `{ "message": "..." }`，前端 `ApiError.status` 保留 HTTP status |
+| 常見 status | 200 成功，201 新建，401 session，403 權限，404 來源缺少，409 版本衝突，422 業務驗證，507 保存失敗 |
+
+部分早期 endpoint 的建立操作回傳 200，例如 `POST /invoices/:id/payments` 回傳更新後帳單。批次付款回傳 201 及付款陣列。呼叫端應依對應 handler 合約處理結果。
+
+`GET /workspace` 提供聚合資料與 storageMode，UI 以此建立關聯。此 Demo 的角色驗證及資料遮罩位於本機模擬層，網站訪問由 Codex Sites 的私人權限管理。
+
+## 正式文件儲存
+
+一般操作使用 `/editor/workOrders` 或 `/editor/invoices`。Invoices 資源依 body 的 kind 建立 Invoice 或 Estimate。
+
+```json
+{
+  "kind": "Invoice",
+  "customerId": "customer-1",
+  "vehicleId": "vehicle-1",
+  "title": "定期保養與機油更換",
+  "number": "",
+  "poNumber": "車隊採購-001",
+  "invoiceDate": "2026-11-15",
+  "orderDate": "2026-11-14",
+  "scheduledDate": "2026-11-18",
+  "createdAt": "2026-11-15T09:00",
+  "dueAt": "2026-11-22",
+  "odoIn": 18200,
+  "odoUnit": "km",
+  "taxRate": 5,
+  "discountRule": { "type": "Percentage", "value": 10, "source": "Manual" },
+  "other": 0,
+  "otherTax": 0,
+  "items": [
+    { "id": "labor-1", "name": "定期保養工資", "type": "Labor", "quantity": 1, "price": 1200, "cost": 840 }
+  ]
+}
+```
+
+編輯使用 `PATCH /editor/invoices/:id`，包含目前文件 `expectedVersion`。具有已保存草稿時另外傳 `draftId`、`expectedDraftVersion`。handler 依已存在文件的 kind 檢查授權，驗證所有關聯與金額後才更新資料。
+
+`discountRule` 是重算依據，`discount` 為相容欄位。套裝帶入時前端使用 `packageItems` 產生分攤工料，handler 保存各列售價、成本與套裝來源。完整定價規則見 [文件功能](features/documents.md)。
+
+`POST /invoices/:id/convert` 將 Estimate 原記錄轉成 Invoice，保留文件 ID 與已設定的到期日，重新分配發票編號並提升版本。已完成轉換的 request 可取得相同結果。
+
+## 草稿與衝突恢復
+
+`POST /document-drafts` 保存完整 `DocumentDraftValues`，包含表單 fields、工料、折扣規則、其他費用稅額、客戶／車輛、揭露回答、里程單位及檢查連結。更新草稿傳 `expectedVersion`。`sourceVersion` 保存開啟原件時的版本，擁有者由 session 決定。
+
+```json
+{
+  "id": "draft-example",
+  "kind": "Invoice",
+  "documentId": "invoice-example",
+  "sourceVersion": 3,
+  "returnPath": "/invoices/",
+  "expectedVersion": 1,
+  "values": {
+    "customerId": "customer-1",
+    "vehicleId": "vehicle-1",
+    "items": [],
+    "fields": { "title": "待確認維修內容" },
+    "taxRate": 5,
+    "discount": 0,
+    "discountRule": { "type": "Fixed", "value": 0, "source": "Manual" },
+    "couponCode": "",
+    "answers": [],
+    "dueDate": "2026-11-22",
+    "display": "Detailed"
+  }
+}
+```
+
+空工料可作為暫存草稿，正式文件會套用完整工料及必填欄位驗證。跨頁工具使用 `POST /document-drafts/:id/append`，以 requestId 去重帶回的工料、診斷、檢查或備註。
+
+`GET /document-drafts/:id/recovery` 回傳草稿、可見的目前文件及文件版本。`POST /document-drafts/:id/recover` 傳入下列資料。
+
+```json
+{
+  "action": "rebase",
+  "expectedVersion": 2,
+  "expectedDocumentVersion": 4,
+  "requestId": "recovery-example",
+  "values": {}
+}
+```
+
+上例 `values` 應替換為完整草稿值。`reload` 使用原件最新內容，`rebase` 保留傳入值並更新基礎版本，`copy` 建立新草稿並重設正式編號及生命週期欄位。copy 可傳 `kind` 指定新文件類型，並檢查該類型的 Create 權限。
+
+原件再次改版時回傳 409。已成功提交的舊草稿可建立指向既有正式文件的新編輯草稿，原提交結果仍可重試取得。原件已刪除時提供另存新文件。恢復結果的 request 對照可避免回應遺失後重複建立草稿。
+
+## 收款與收據
+
+```json
+{
+  "allocations": [
+    { "invoiceId": "invoice-a", "amount": 500 },
+    { "invoiceId": "invoice-b", "amount": 300 }
+  ],
+  "method": "Cash",
+  "received": true,
+  "createdAt": "2026-11-15",
+  "notes": "車主合併支付兩張保養帳單",
+  "requestId": "payment-example"
+}
+```
+
+`POST /payments/batch` 要求同一客戶、無重複帳單、金額大於零且不超過餘額、付款方式有效及狀態可收款。先驗證所有分攤，再一起建立交易。回傳每筆 Payment，含共用 transactionId 及 receiptId。
+
+`POST /payments/:id/receive` 確認 Pending，`POST /payments/:id/transaction` 使用 `action` 為 Refund／Void、reason、requestId 及退款 amount。重試會沿用已執行結果。付款與退款更新帳單版本，讓同時開啟的文件草稿能偵測衝突。
+
+`GET /payment-receipts/:id` 接受收據 ID 或付款 ID，回傳 `receipt` 快照及 PDF 用 `export`。`POST /templates/render` 的 Payment target 需要 Payments.View。費用、狀態及退款語意見 [付款文件](features/payments-accounting.md)。
+
+## 通用資源與設定
+
+`/records/:resource` 提供清單與新建，`/records/:resource/:id` 提供編輯，`/records/:resource/:id/actions` 執行資源特有操作。實際資源與欄位由 [resources](../lib/replica.ts) 定義，會計、行銷、分期、提醒等優先使用各自的專用 API。
+
+`POST /delete-records` 使用 `{ "resource": "payments", "ids": ["payment-example"] }`。刪除與還原會執行領域約束，包含已收款帳單、關聯資料、庫存成本、抵用金及工時衝突。
+
+`PATCH /preferences` 保存業務偏好，booking／workflow／tax／POS／整合另有專用驗證。可用路由、HTTP method 與來源位置逐一列於 [api-routes.md](api-routes.md)。

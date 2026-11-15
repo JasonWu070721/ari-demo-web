@@ -28,3 +28,7 @@ Retain qualifying friction even if it is later fixed or worked around; record th
 Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
 
 <!-- END:nextjs-agent-feedback -->
+
+## 專案文件入口
+
+接手功能比較、擴充或維護時，先讀 [docs/README.md](docs/README.md)，再依索引讀取相關模組、API、資料模型與驗證文件。功能變更時同步更新對應文件及索引。
