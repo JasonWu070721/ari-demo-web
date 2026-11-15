@@ -1,0 +1,153 @@
+import type { Database } from "./types";
+import type { DemoRecord } from "./replica";
+import { columnForOrder, jobTasks } from "./workflow";
+import { roundMoney } from "./payments";
+import { validBookingDate } from "./booking";
+
+export interface TimeActivity {
+  id: string;
+  name: string;
+  description: string;
+  workOrderId: string;
+  invoiceId?: string;
+  number: string;
+  laborItemId: string;
+  employeeId: string;
+  employee: string;
+  source: "Assigned" | "Unassigned" | "Custom";
+  budgetHours: number;
+  version: number;
+}
+export interface TimeOverview {
+  activities: TimeActivity[];
+  employees: DemoRecord[];
+  clocks: DemoRecord[];
+}
+export function timeActivities(db: Database): TimeActivity[] {
+  const jobs = db.workOrders.filter(
+    (order) => !order.archived && columnForOrder(db, order).id !== "completed",
+  );
+  return [
+    ...jobs.flatMap((order) =>
+      order.items
+        .filter((item) => item.type === "Labor" && !item.declined)
+        .flatMap((item) => {
+          const task = jobTasks(db, order).find(
+            (task) => task.id === item.id || task.name === item.name,
+          );
+          if (task?.done) return [];
+          const employee =
+            db.replica.records.employees.find(
+              (employee) => employee.id === task?.employeeId,
+            ) ||
+            (task
+              ? undefined
+              : db.replica.records.employees.find((employee) =>
+                  order.technician.split("、").includes(String(employee.name)),
+                ));
+          return [
+            {
+              id: `job:${order.id}:${item.id}`,
+              name: item.name,
+              description: order.title,
+              workOrderId: order.id,
+              number: order.number,
+              laborItemId: item.id,
+              employeeId: employee?.id || "",
+              employee: String(employee?.name || ""),
+              source: employee
+                ? ("Assigned" as const)
+                : ("Unassigned" as const),
+              budgetHours: item.quantity,
+              version: order.taskVersion || 0,
+            },
+          ];
+        }),
+    ),
+    ...db.invoices
+      .filter(
+        (invoice) =>
+          !invoice.archived &&
+          !invoice.workOrderId &&
+          ![
+            "Paid",
+            "Voided",
+            "Written off",
+            "Written Off",
+            "Refunded",
+            "Declined",
+          ].includes(invoice.status),
+      )
+      .flatMap((invoice) =>
+        invoice.items
+          .filter((item) => item.type === "Labor" && !item.declined)
+          .map((item) => {
+            const assignment = db.replica.invoiceTimeAssignments?.find(
+              (row) =>
+                row.invoiceId === invoice.id && row.laborItemId === item.id,
+            );
+            const employee = db.replica.records.employees.find(
+              (row) => row.id === assignment?.employeeId,
+            );
+            return {
+              id: `invoice:${invoice.id}:${item.id}`,
+              name: item.name,
+              description: invoice.notes || "",
+              workOrderId: "",
+              invoiceId: invoice.id,
+              number: invoice.number,
+              laborItemId: item.id,
+              employeeId: assignment?.employeeId || "",
+              employee: String(employee?.name || ""),
+              source: employee
+                ? ("Assigned" as const)
+                : ("Unassigned" as const),
+              budgetHours: item.quantity,
+              version: assignment?.version || 1,
+            };
+          }),
+      ),
+    ...(db.replica.customTimeActivities || []).map((activity) => ({
+      ...activity,
+      workOrderId: "",
+      number: "",
+      laborItemId: "",
+      employee: String(
+        db.replica.records.employees.find(
+          (employee) => employee.id === activity.employeeId,
+        )?.name || "",
+      ),
+      source: "Custom" as const,
+      budgetHours: 0,
+      version: activity.version || 1,
+    })),
+  ];
+}
+export function normalizeTimeEntry(
+  data: Record<string, unknown>,
+  current?: DemoRecord,
+) {
+  const startedAt = String(data.startedAt || ""),
+    endedAt = String(data.endedAt || "");
+  if (
+    !validBookingDate(startedAt.slice(0, 10)) ||
+    Number.isNaN(Date.parse(startedAt)) ||
+    (endedAt &&
+      (!validBookingDate(endedAt.slice(0, 10)) ||
+        Number.isNaN(Date.parse(endedAt)) ||
+        Date.parse(endedAt) < Date.parse(startedAt)))
+  )
+    throw new Error("End time must be on or after a valid start time.");
+  const hours = endedAt
+    ? roundMoney((Date.parse(endedAt) - Date.parse(startedAt)) / 3600000)
+    : Number(data.hours || 0);
+  if (!Number.isFinite(hours) || hours < 0)
+    throw new Error("Enter a valid non-negative duration.");
+  return {
+    ...data,
+    hours,
+    status: endedAt ? "Stopped" : data.status,
+    version: Number(current?.version || 0) + 1,
+    updatedAt: new Date().toISOString(),
+  };
+}
