@@ -51,6 +51,7 @@ const modules: Record<string, string> = {
   accounting: "Accounting",
   inspections: "Inspections",
   "inspection-workspace": "Inspections",
+  "inspection-templates": "Inspections",
   appointments: "Appointments",
   reminders: "Reminders",
   timeEntries: "Time Tracking",
@@ -101,6 +102,29 @@ export async function authorizeRequest(request: Request) {
       { message: "Select a user and enter the PIN to continue." },
       { status: 401 },
     );
+  if (path.startsWith("document-catalog/") || path.startsWith("crm-assists/"))
+    return;
+  if (path === "inventory/services/import")
+    return hasAccess(actor, "Inventory", "Create") ? undefined : forbidden();
+  if (/^trash(?:\/[^/]+)?$/.test(path) && request.method === "DELETE")
+    return hasAccess(actor, "Settings", "Edit") ? undefined : forbidden();
+  if (
+    /^integrations\/QuickBooks\/sync$/.test(path) &&
+    request.method === "POST"
+  ) {
+    const body = await request
+      .clone()
+      .json()
+      .catch(() => ({}));
+    if (["customers", "payments"].includes(body.resource))
+      return hasAccess(
+        actor,
+        body.resource === "customers" ? "Customers" : "Payments",
+        "Edit",
+      )
+        ? undefined
+        : forbidden();
+  }
   if (
     path.startsWith("view-preferences/") ||
     path.startsWith("document-drafts")

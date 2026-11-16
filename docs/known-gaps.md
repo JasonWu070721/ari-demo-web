@@ -2,33 +2,36 @@
 
 [返回文件索引](README.md)
 
-目前已提供主要 SaaS 模組及多個跨模組流程。本文件記錄仍待細化或額外驗證的部分，功能實作清單見 [能力表](capabilities.md)。本輪完成的收款狀態、折扣與套裝、草稿恢復、報表列印、逐筆設定及付款收據各有程式與測試依據。
+本輪按 ARI 本地分析資料補齊文件、CRM、套裝、付款、Dashboard、檢查模板及共用工具。可操作能力見 [能力表](capabilities.md)，驗證項目與結果見 [驗證文件](verification.md)。
 
-## 仍待原站對齊的介面
+## 本輪已處理的缺口
 
-| 範圍 | 目前提供 | 可繼續比對的內容 | 優先查找 |
-| --- | --- | --- | --- |
-| 客戶／車輛深層表單 | 主要聯絡、帳務、規格、詳情中心與關聯入口 | 原站更多欄位輔助、分頁排列與局部工具列 | 原研究 operational forms／detail、[CRM 文件](features/customer-vehicle.md) |
-| 工資與套裝目錄 | 工資、套裝 CRUD、選取帶入與總價分攤 | My／Default Services、原站完整 canned-service 表單及更細項目編排 | 原研究 inventory／labor options、[庫存文件](features/inventory-procurement.md) |
-| 付款表單與 provider 設定 | 多帳單、方式、費用、POS、退款、收據 | 原站卡片／支票等逐方式欄位、國家與地區費用選項、局部步驟 | 原研究 payment／POS／provider、[付款文件](features/payments-accounting.md) |
-| 匯入與回收桶 | 欄位對應、預覽、錯誤／重複處理及資料還原 | 原站 CSV 格式／筆數限制、回收期限與進階批次選項 | 原研究 import／recycle snapshots、[設定文件](features/settings-templates.md) |
-| 預約呈現 | 日／週／月、車主預約、容量與通知 | 原站其他 list 模式、QR／分享控件及頁面切換細節 | 原研究 appointments／booking、[排程文件](features/scheduling-inspections-reminders.md) |
-| 全站畫面一致性 | 保留模組、表單與操作語彙，採一致的響應式 SaaS 介面 | 原站逐像素配置、圖示、間距、Kendo widget 與裝置差異 | 需取得相同版本原站畫面證據 |
+| 範圍 | 已提供流程 | 查找入口 |
+| --- | --- | --- |
+| 連動及版本 | Invoice Date、匯出權限、工資覆寫、模板指定 CAS、診斷上下文、提醒統一、工時完整識別、工時指南重設 | 各模組文件及 [API 合約](api.md) |
+| 文件 | 就地零件／工資、Save to Inventory、採購帶回草稿、Unit／Taxable 與欄位設定 | [文件](features/documents.md) |
+| CRM | 多 email、聯絡人／證件／VIN／車牌助手、地址／導航、客戶四分頁與完整帳單表 | [CRM](features/customer-vehicle.md) |
+| 庫存 | My／Default Services、預設服務匯入、套裝逐列工料與總價 | [庫存](features/inventory-procurement.md) |
+| 付款 | 完整帳單 selector、既有付款修正、支票／卡資料、交易操作、收據修訂 | [付款](features/payments-accounting.md) |
+| 分析及共用工具 | 月圖表、利潤分項、Excel、批次 QuickBooks、500 筆匯入、7 天回收期限及清空 | [分析](features/dashboard-reports.md)、[設定](features/settings-templates.md) |
+| 檢查及互動 | 專用模板外觀、聲明覆寫、相機／圖庫、Leads 月／年期間 | [排程與檢查](features/scheduling-inspections-reminders.md)、[互動](features/engagement-team-diagnostics.md) |
 
-以上項目描述下一輪對齊方向。每個原站選項的實際資料行為仍需相應 runtime 證據，研究中的靜態 view 可作為查找入口。
+## 仍需原站證據與驗收的範圍
+
+| 範圍 | 目前證據與後續比對內容 |
+| --- | --- |
+| 像素級介面 | 本地研究主要為文字、JSON 及 accessibility snapshot。相同 ARI 版本的桌面／手機截圖可用於逐項核對字型、間距、圖示、Kendo widget 及局部工具列排列。 |
+| 原站提交後行為 | 部分研究操作只安全開啟表單與選單。實際提交後的狀態轉換、provider 回應與邊界規則仍須可重現的原站 runtime 證據。 |
+| 地區與 provider 深層設定 | 現有示範整合、POS、付款連接及測試已可操作，原站各國家／地區專有欄位與帳戶細節仍可逐頁比對。 |
+| 預約視覺細節 | 日／週／月、線上預約、容量及通知已提供，其他 list 呈現與 QR／分享控制項可繼續對照同版本原站。 |
+| 裝置矩陣 | 本輪驗收涵蓋 Chromium 桌面與手機尺寸。原生相機選擇器依裝置提供，其他瀏覽器與裝置的互動需各自驗收。 |
 
 ## Demo 執行邊界
 
-所有付款、退款、郵件、簡訊、融資審核、供應商、AI、診斷及 OBD 都由 MSW 模擬。資料保存在同來源瀏覽器內，跨裝置共同工作需要另行設計後端與同步。示範登入及角色用於 UI 與 mock 邊界驗收，網站訪問由 Codex Sites 私人權限控制。
+付款、退款、郵件、簡訊、融資審核、供應商、AI、車籍擷取、導航、診斷及 OBD 均以 MSW 與繁中假資料運作。檢查照片可由本機相機／圖庫匯入。資料以同來源瀏覽器儲存，跨裝置共同工作需要後端與同步機制。示範登入及角色供 UI 與 mock 邊界驗收，網站訪問由 Codex Sites 私人權限控制。
 
-通知的到期佇列由網頁載入或操作觸發處理，持續背景排程需伺服端工作機制。外部供應商的成功／失敗情境由本機假資料決定。
+到期通知由網頁載入或操作觸發處理，持續背景排程需要伺服端工作機制。外部供應商的成功／失敗情境由本地假資料決定。
 
-既有付款首次遷移成收據時，只能依當時可取得的店家及客戶資料建立快照。Schema 10 後的新收據則保存開立時資訊。表格式收據 PDF 與使用者編輯的 HTML 模板各有輸出格式，詳見 [付款文件](features/payments-accounting.md)。
+既有付款首次遷移成收據時，依當時可取得的店家及客戶資訊建立快照。Schema 10 後的新收據保存開立時資訊，Schema 11 的付款更正另保存修訂版本。舊付款費用依既有紀錄保留，新交易保存費用政策供更正重算。詳見 [付款文件](features/payments-accounting.md)。
 
-## 驗證邊界
-
-本次已完成特定文件與金流回歸、桌面及手機介面、報表列印與收據 PDF 驗證。原站全流程逐項提交、逐像素比對及所有裝置／瀏覽器矩陣仍需專門驗收。
-
-`npm run lint` 的既有警告來自工作區 `.agents/skills/impeccable` 工具檔案。應用程式範圍另執行 ESLint，結果記錄於 [驗證文件](verification.md)。
-
-部分報表的匯出顯示條件讀取 `Reports.Export`，權限選項定義另有 `Reports.Create`。Owner 可使用匯出，自訂角色的匯出授權對齊可作為下一輪檢查項目，來源為 [reports-hub.tsx](../components/reports-hub.tsx) 與 [permissions.ts](../lib/permissions.ts)。
+全專案 lint 的工具技能警告與應用程式檢查結果各列於 [驗證文件](verification.md)。

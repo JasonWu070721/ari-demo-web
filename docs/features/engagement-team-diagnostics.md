@@ -57,3 +57,11 @@ UI 位於 [marketing-workspace.tsx](../../components/marketing-workspace.tsx)，
 ## 比較情境
 
 行銷比較可走一次聯絡人驗證、內容變更、重新驗證、發送與重試。工時比較可指派獨立發票工資列、開始計時、停止與編輯，再比對分配／實際報表。診斷比較可從未保存文件開始，前往診斷及工時指南並確認完整表單返回。
+
+## 診斷上下文、重設與工時識別
+
+CarMD 報告保存 vehicleId、vin、odometer、unit 及 section。切換車輛、VIN 或頁籤會中止舊請求並清除顯示，延遲結果須符合目前上下文才能呈現。Upcoming maintenance 轉提醒綁定報告車輛，重試使用同一來源鍵。另提供 Full maintenance 及 Read DTC from OBD，後者要求此車輛已有連接的 mock OBD session。
+
+Labor Guides 的 Reset／Clear 與車輛切換會重設 Parts 子介面的來源、選取、服務及轉入狀態。ProDemand 目錄及轉入要求設定中的示範帳戶連線，失敗時提供設定入口。
+
+Time Sheet 的 Current Service 以 invoiceId／workOrderId、laborItemId 或 customActivityId 完整配對。不同文件可使用相同的本地工料 ID，編輯工時時仍能選回正確文件與活動。Leads 提供 This Month、Last Month、This Year、Last Year 及 Custom 期間。

@@ -1,3 +1,8 @@
+import {
+  inspectionAppearance,
+  inspectionAppearanceSnapshot,
+  inspectionFonts,
+} from "@/lib/inspection-settings";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
@@ -21,8 +26,29 @@ function template(body: Record<string, unknown>, current?: DemoRecord) {
     throw new Error(
       "Add a name, a category and at least one check item per category.",
     );
+  let appearance = body.appearance ?? current?.appearance;
+  if (typeof appearance === "string") appearance = JSON.parse(appearance);
+  if (appearance && typeof appearance === "object") {
+    const fields = appearance as Record<string, unknown>;
+    if (
+      (fields.font !== undefined &&
+        !inspectionFonts.includes(String(fields.font))) ||
+      (fields.fontSize !== undefined &&
+        (!Number.isFinite(Number(fields.fontSize)) ||
+          Number(fields.fontSize) < 10 ||
+          Number(fields.fontSize) > 24)) ||
+      [fields.headerColor, fields.checklistColor].some(
+        (color) =>
+          color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(color)),
+      )
+    )
+      throw new Error("Choose valid inspection font, size and colors.");
+  }
   return {
     ...current,
+    appearance: JSON.stringify(
+      inspectionAppearance(appearance, getDatabase().replica.preferences),
+    ),
     id: current?.id || `inspection-template-${crypto.randomUUID()}`,
     createdAt: current?.createdAt || localDate(),
     name: String(body.name).trim(),
@@ -102,6 +128,15 @@ function inspection(body: Record<string, unknown>, current?: DemoRecord) {
     )
   )
     throw new Error("An inspection supports up to 50 images.");
+  const selectedTemplate = db.replica.records.inspectionTemplates.find(
+    (row) => row.id === body.templateId,
+  );
+  const appearanceSnapshot =
+    current &&
+    body.templateId === current.templateId &&
+    current.appearanceSnapshot
+      ? String(current.appearanceSnapshot)
+      : inspectionAppearanceSnapshot(selectedTemplate, db.replica.preferences);
   return {
     ...current,
     id: current?.id || `inspection-${crypto.randomUUID()}`,
@@ -113,6 +148,10 @@ function inspection(body: Record<string, unknown>, current?: DemoRecord) {
     date: String(body.date),
     technician: String(body.technician || ""),
     templateId: String(body.templateId || ""),
+    appearanceSnapshot,
+    templateVersion: Number(
+      selectedTemplate?.version || current?.templateVersion || 0,
+    ),
     status: String(body.status),
     damage: String(body.damage || ""),
     photos: String(body.photos || ""),

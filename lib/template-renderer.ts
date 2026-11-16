@@ -1,3 +1,4 @@
+import { inspectionAppearance, inspectionFonts } from "./inspection-settings";
 import { receiptContext } from "./payment-receipts";
 import {
   normalizeOdometerUnit,
@@ -255,6 +256,7 @@ export function previewHtml(html: string, font = "Arial", extraCss = "") {
     "Georgia",
     "Times New Roman",
     "Courier New",
+    ...inspectionFonts,
   ].includes(font)
     ? font
     : "Arial";
@@ -756,7 +758,26 @@ export async function renderTemplate(
       element.remove();
     }
   }
-  const preferences = db.replica.preferences;
+  const inspection =
+    target.kind === "Inspection"
+      ? db.replica.records.inspections.find((row) => row.id === target.id)
+      : undefined;
+  const appearance = inspectionAppearance(
+    inspection?.appearanceSnapshot,
+    db.replica.preferences,
+  );
+  const preferences =
+    target.kind === "Inspection"
+      ? {
+          ...db.replica.preferences,
+          inspectionFontSize: appearance.fontSize,
+          inspectionHeaderColor: appearance.headerColor,
+          inspectionChecklistColor: appearance.checklistColor,
+          inspectionDisclaimer: appearance.disclaimer,
+          inspectionLogo: appearance.showLogo,
+          inspectionBanner: appearance.showBanner,
+        }
+      : db.replica.preferences;
   for (const element of Array.from(
     wrapper.querySelectorAll<HTMLElement>("[data-print-option]"),
   )) {
@@ -855,7 +876,7 @@ export async function renderTemplate(
   return {
     html: previewHtml(
       rendered.innerHTML,
-      template?.font,
+      target.kind === "Inspection" ? appearance.font : template?.font,
       `.document-layout header h1{font-size:${companySize}px}.document-layout header img{width:${logoSize}px}.document-layout td:nth-child(2){text-align:${preferences.descriptionLeft === false ? "center" : "left"}}${target.kind === "Inspection" ? `body{font-size:${Math.min(24, Math.max(10, Number(preferences.inspectionFontSize) || 13))}px}.document-layout>header{color:${/^#[0-9a-f]{6}$/i.test(String(preferences.inspectionHeaderColor)) ? preferences.inspectionHeaderColor : "#32583e"}}th{background:${/^#[0-9a-f]{6}$/i.test(String(preferences.inspectionChecklistColor)) ? preferences.inspectionChecklistColor : "#f0f4ef"}}` : ""}`,
     ),
     templateId: template?.id || "default",

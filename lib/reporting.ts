@@ -89,6 +89,13 @@ const financialFields = [
   field("wipAt", "WIP At"),
   field("completedAt", "Completed At"),
 ];
+export const reportDateBases = [
+  "Created Date",
+  "Updated Date",
+  "Invoice Date",
+  "Paid Date",
+] as const;
+
 export interface ReportOptions {
   key: string;
   interval: string;

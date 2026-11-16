@@ -8,7 +8,11 @@ import useSWR from "swr";
 import { Download, Printer, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { localDate, money } from "@/lib/format";
-import { reportNavigation, type ReportData } from "@/lib/reporting";
+import {
+  reportDateBases,
+  reportNavigation,
+  type ReportData,
+} from "@/lib/reporting";
 import { downloadExcel, downloadPdf, exportSources } from "@/lib/report-export";
 import type { DemoRecord } from "@/lib/replica";
 import type { DetailSelection } from "@/lib/types";
@@ -178,7 +182,7 @@ function ReportContent({
     else setRecord(row);
   }
   async function exportReport(format: string) {
-    if (!data) return;
+    if (!data || !hasAccess(session, "Reports", "Create")) return;
     setBusy(true);
     setError("");
     const report = {
@@ -231,7 +235,7 @@ function ReportContent({
           <Printer size={15} />
           {t("Print")}
         </button>
-        {hasAccess(session, "Reports", "Export") &&
+        {hasAccess(session, "Reports", "Create") &&
           ["CSV", "Excel", "PDF"].map((format) => (
             <button
               key={format}
@@ -348,32 +352,15 @@ function ReportContent({
                       }
                       onChange={(event) => setDateBasis(event.target.value)}
                     >
-                      {[
-                        "Created Date",
-                        "Invoice Date",
-                        "Updated Date",
-                        ...([
-                          "profit",
-                          "revenue",
-                          "sales",
-                          "receivables",
-                          "purchases",
-                          "payables",
-                          "parts",
-                          "services",
-                          "labor",
-                          "invoiceTax",
-                          "expenseTax",
-                        ].includes(selected) ||
-                        (selected === "employees" &&
-                          activeTab === "Work assigned")
-                          ? ["Paid Date"]
-                          : []),
-                      ].map((value) => (
-                        <option key={value} value={value}>
-                          {t(value)}
-                        </option>
-                      ))}
+                      {reportDateBases
+                        .filter(
+                          (value) => value !== "Paid Date" || supportsPaidDate,
+                        )
+                        .map((value) => (
+                          <option key={value} value={value}>
+                            {t(value)}
+                          </option>
+                        ))}
                     </select>
                   </Field>
                 )}
@@ -529,6 +516,7 @@ function ReportContent({
                   <h3>{t("Due Invoices")}</h3>
                   <RecordGrid
                     id="statistics-due"
+                    exportPermission={{ module: "Reports", action: "Create" }}
                     title="Due Invoices"
                     rows={data.dueInvoices || []}
                     columns={[
@@ -572,6 +560,7 @@ function ReportContent({
                 rows={data.rows}
                 columns={columns}
                 initialColumns={columns.map((column) => column.key)}
+                exportPermission={{ module: "Reports", action: "Create" }}
                 onOpen={
                   data.rows.some((row) => row.referenceId) ||
                   ["revenue", "employees", "purchases", "payables"].includes(

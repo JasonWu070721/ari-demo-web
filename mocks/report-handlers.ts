@@ -3,7 +3,12 @@ import { requestActor } from "./access";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase } from "./database";
-import { buildReport, reportCatalog, reportOptions } from "@/lib/reporting";
+import {
+  buildReport,
+  reportCatalog,
+  reportOptions,
+  reportDateBases,
+} from "@/lib/reporting";
 import {
   buildDashboard,
   dashboardOptions,
@@ -40,9 +45,7 @@ export const reportHandlers = [
         "Custom",
       ].includes(options.interval) ||
       !["Accrual", "Cash Basis"].includes(options.basis) ||
-      !["Created Date", "Updated Date", "Paid Date"].includes(
-        options.dateBasis,
-      ) ||
+      !reportDateBases.some((basis) => basis === options.dateBasis) ||
       !Number.isInteger(options.year) ||
       options.year < 2018 ||
       options.year > new Date().getFullYear() + 1
@@ -56,7 +59,9 @@ export const reportHandlers = [
     )
       return failure("Choose a valid report date range.");
     try {
-      return HttpResponse.json(buildReport(accountingView(getDatabase(),requestActor()), options));
+      return HttpResponse.json(
+        buildReport(accountingView(getDatabase(), requestActor()), options),
+      );
     } catch (error) {
       return failure(
         error instanceof Error ? error.message : "Could not load report.",
@@ -84,6 +89,8 @@ export const reportHandlers = [
       )
     )
       return failure("Choose valid dashboard filters.");
-    return HttpResponse.json(buildDashboard(accountingView(getDatabase(),requestActor()), options));
+    return HttpResponse.json(
+      buildDashboard(accountingView(getDatabase(), requestActor()), options),
+    );
   }),
 ];

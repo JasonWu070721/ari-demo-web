@@ -11,6 +11,7 @@ export const carmdSections = [
   "VIN information",
   "Maintenance",
   "Upcoming maintenance",
+  "Full maintenance",
   "Recalls",
   "Repair",
   "TSB",
@@ -19,6 +20,10 @@ export const carmdSections = [
 ] as const;
 export type CarmdSection = (typeof carmdSections)[number];
 export interface VehicleReport {
+  vehicleId: string;
+  vin: string;
+  odometer: number;
+  unit: OdometerUnit;
   section: CarmdSection;
   generatedAt: string;
   cached: boolean;
@@ -76,6 +81,20 @@ export function sampleVehicleReport(
         ],
         notes: "記錄煞車片厚度、輪胎磨耗與車主描述的異音。",
       },
+    ],
+    "Full maintenance": [
+      ...Array.from({ length: 6 }, (_, index) => ({
+        id: `full-maintenance-${index}`,
+        title: index % 2 ? "油水、濾芯與輪胎檢查" : "定期保養與安全檢查",
+        fields: [
+          [
+            "Interval",
+            `${((index + 1) * interval).toLocaleString()} ${unitText}`,
+          ],
+          ["Estimated labor", index % 2 ? "1.5 小時" : "1.0 小時"],
+        ] as [string, string][],
+        notes: "依示範保養週期檢查油水、胎紋、煞車及底盤並記錄檢查結果。",
+      })),
     ],
     "Upcoming maintenance": [
       {
@@ -199,6 +218,10 @@ export function sampleVehicleReport(
     ],
   };
   return {
+    vehicleId: vehicle.id,
+    vin: vehicle.vin,
+    odometer: vehicle.mileage,
+    unit,
     section,
     generatedAt: new Date().toISOString(),
     cached: false,

@@ -1,4 +1,9 @@
 "use client";
+import dynamic from "next/dynamic";
+import { RecordAssistants } from "./record-assistants";
+import { hasAccess } from "@/lib/session";
+import { canReceivePayment } from "@/lib/payments";
+import { useSession } from "./session-provider";
 import { PaymentReceiptButton } from "./payment-receipt";
 import { DocumentMetadata } from "./document-metadata";
 import {
@@ -19,7 +24,7 @@ import { DocumentOutput } from "./document-output";
 
 import { useI18n } from "./i18n-provider";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -54,6 +59,10 @@ import { coreFields, paymentMethods, type DemoRecord } from "@/lib/replica";
 import { displayField } from "@/lib/record-utils";
 import { Avatar, Badge, Dialog, EmptyState, Field, TableRegion } from "./ui";
 import { useWorkspace } from "./workspace-provider";
+
+const CustomerPaymentForm = dynamic(() =>
+  import("./payments").then((module) => module.PaymentForm),
+);
 
 function useAction() {
   const { reload, notify } = useWorkspace();
@@ -682,71 +691,171 @@ function ExtraCoreFields({
 }
 
 function CustomerDocuments({ customerId }: { customerId: string }) {
-  const { db, inspect } = useWorkspace();
+  const { db, inspect, setModal } = useWorkspace();
+  const { session } = useSession();
   const { t, dateLabel } = useI18n();
-  const [tab, setTab] = useState("Invoices & Estimates");
+  const [payInvoiceId, setPayInvoiceId] = useState("");
+  const invoices = db.invoices.filter(
+    (invoice) => invoice.customerId === customerId,
+  );
+  const profit = (invoice: Invoice) =>
+    invoice.items.reduce(
+      (sum, item) =>
+        sum +
+        (item.declined ? 0 : item.quantity * (item.price - (item.cost || 0))),
+      0,
+    ) - (invoice.discount || 0);
+  const totals = invoices.reduce(
+    (sum, invoice) => ({
+      total: sum.total + invoice.total,
+      paid: sum.paid + invoice.paid,
+      balance: sum.balance + Math.max(0, invoice.total - invoice.paid),
+      profit: sum.profit + profit(invoice),
+    }),
+    { total: 0, paid: 0, balance: 0, profit: 0 },
+  );
   return (
-    <section className="detail-section">
-      <div className="module-tabs">
-        {["Invoices & Estimates", "Appointments"].map((value) => (
-          <button
-            key={value}
-            className={tab === value ? "active" : ""}
-            onClick={() => setTab(value)}
-          >
-            {t(value)}
-          </button>
-        ))}
-      </div>
-      {tab === "Invoices & Estimates"
-        ? db.invoices
-            .filter((i) => i.customerId === customerId)
-            .map((invoice) => (
-              <div key={invoice.id} className="customer-document-row">
-                <button
-                  className="related-list-row"
-                  onClick={() => inspect("invoice", invoice.id)}
-                >
-                  <span>
-                    <strong>{invoice.number}</strong>
-                    <small>
-                      {t(invoice.kind)} · {money(invoice.total)} ·{" "}
-                      {t("Balance due")} {money(invoice.total - invoice.paid)}
-                    </small>
-                  </span>
-                  <Badge status={invoice.status} />
-                </button>
-                <InvoiceStatusControl invoice={invoice} />
-              </div>
-            ))
-        : db.appointments
-            .filter((a) => a.customerId === customerId)
-            .map((appointment) => (
-              <button
-                key={appointment.id}
-                className="related-list-row"
-                onClick={() => inspect("appointment", appointment.id)}
-              >
-                <span>
-                  <strong>{appointment.service}</strong>
-                  <small>
-                    {dateLabel(appointment.date)} · {appointment.time}
-                  </small>
-                </span>
-                <Badge status={appointment.status} />
-              </button>
-            ))}
-    </section>
+    <>
+      <TableRegion label="Invoices & Estimates">
+        <table className="data-table customer-documents-table">
+          <thead>
+            <tr>
+              {[
+                "ID",
+                "Form type",
+                "Status",
+                "Date",
+                "Vehicle",
+                "License plate",
+                "Total",
+                "Paid amount",
+                "Balance due",
+                "Profit",
+                "Open",
+              ].map((label) => (
+                <th scope="col" key={label}>
+                  {t(label)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {invoices.map((invoice) => {
+              const vehicle = db.vehicles.find(
+                (row) => row.id === invoice.vehicleId,
+              );
+              const permissionModule =
+                invoice.kind === "Estimate" ? "Estimates" : "Invoices";
+              return (
+                <tr key={invoice.id}>
+                  <th scope="row">{invoice.number}</th>
+                  <td>{t(invoice.kind)}</td>
+                  <td>
+                    <Badge status={publicInvoiceStatus(invoice)} />
+                    <InvoiceStatusControl invoice={invoice} />
+                  </td>
+                  <td>{dateLabel(invoice.invoiceDate || invoice.createdAt)}</td>
+                  <td>
+                    {vehicle
+                      ? `${vehicle.year} ${vehicle.make} ${vehicle.model}`
+                      : t("Not added")}
+                  </td>
+                  <td>{vehicle?.plate || "—"}</td>
+                  <td className="number-cell">{money(invoice.total)}</td>
+                  <td className="number-cell">{money(invoice.paid)}</td>
+                  <td className="number-cell">
+                    {money(Math.max(0, invoice.total - invoice.paid))}
+                  </td>
+                  <td className="number-cell">{money(profit(invoice))}</td>
+                  <td>
+                    <div className="customer-document-actions">
+                      <button
+                        className="button small"
+                        type="button"
+                        onClick={() => inspect("invoice", invoice.id)}
+                      >
+                        {t("Open")}
+                      </button>
+                      {hasAccess(session, permissionModule, "Edit") && (
+                        <button
+                          className="button small"
+                          type="button"
+                          onClick={() =>
+                            setModal({
+                              type: "document",
+                              kind: invoice.kind,
+                              id: invoice.id,
+                            })
+                          }
+                        >
+                          {t("Edit")}
+                        </button>
+                      )}
+                      {hasAccess(session, "Payments", "Create") &&
+                        canReceivePayment(invoice) && (
+                          <button
+                            className="button small"
+                            type="button"
+                            onClick={() => setPayInvoiceId(invoice.id)}
+                          >
+                            {t("Record payment")}
+                          </button>
+                        )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={6}>
+                {t("Displayed document totals")}
+              </th>
+              <td>{money(totals.total)}</td>
+              <td>{money(totals.paid)}</td>
+              <td>{money(totals.balance)}</td>
+              <td>{money(totals.profit)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </TableRegion>
+      {!invoices.length && (
+        <p className="empty-hint">{t("No documents for this customer.")}</p>
+      )}
+      {payInvoiceId && (
+        <CustomerPaymentForm
+          initialInvoiceId={payInvoiceId}
+          onClose={() => setPayInvoiceId("")}
+        />
+      )}
+    </>
   );
 }
 
 function CustomerDetail({ customer }: { customer: Customer }) {
   const { dateLabel, t } = useI18n();
   const { db, inspect } = useWorkspace();
-  const vehicles = db.vehicles.filter((v) => v.customerId === customer.id);
-  const orders = db.workOrders.filter((o) => o.customerId === customer.id);
+  const vehicles = db.vehicles.filter(
+    (vehicle) => vehicle.customerId === customer.id,
+  );
+  const orders = db.workOrders.filter(
+    (order) => order.customerId === customer.id,
+  );
+  const appointments = db.appointments.filter(
+    (row) => row.customerId === customer.id,
+  );
+  const tabs = [
+    "Contact Information",
+    "Invoices & Estimates",
+    "Vehicles",
+    "Appointments",
+  ];
+  const [tab, setTab] = useState(tabs[0]);
+  const tabId = useId();
   return (
-    <div className="dialog-body">
+    <div className="dialog-body customer-detail">
       <div className="record-actions">
         <DocumentOutput
           target={{ kind: "Customer", id: customer.id, formType: "Statement" }}
@@ -763,20 +872,6 @@ function CustomerDetail({ customer }: { customer: Customer }) {
         </div>
         <Badge status={customer.tag} />
       </div>
-      <div className="contact-details">
-        <span>
-          <Phone size={16} />
-          {customer.phone}
-        </span>
-        <span>
-          <UserRound size={16} />
-          {customer.email || t("No email added")}
-        </span>
-        <span lang="zh-Hant">
-          <MapPin size={16} />
-          {customer.address || t("No address added")}
-        </span>
-      </div>
       <div className="detail-mini-stats">
         <div>
           <strong>{vehicles.length}</strong>
@@ -791,83 +886,207 @@ function CustomerDetail({ customer }: { customer: Customer }) {
             {money(
               db.invoices
                 .filter(
-                  (i) => i.customerId === customer.id && i.kind === "Invoice",
+                  (invoice) =>
+                    invoice.customerId === customer.id &&
+                    invoice.kind === "Invoice" &&
+                    invoice.status !== "Voided",
                 )
-                .reduce((s, i) => s + i.total, 0),
+                .reduce((sum, invoice) => sum + invoice.total, 0),
             )}
           </strong>
           <span>{t("Total billed")}</span>
         </div>
       </div>
       <CustomerHub customer={customer} />
-      <div className="detail-section">
-        <h3>{t("Vehicles")}</h3>
-        {vehicles.length ? (
-          vehicles.map((v) => (
-            <button
-              className="related-list-row"
-              key={v.id}
-              onClick={() => inspect("vehicle", v.id)}
-            >
-              <span className="vehicle-icon">
-                <CarFront size={21} />
+      <div
+        className="module-tabs customer-detail-tabs"
+        role="tablist"
+        aria-label={t("Customer details")}
+      >
+        {tabs.map((value, index) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={`${tabId}-tab-${index}`}
+            aria-controls={`${tabId}-panel-${index}`}
+            aria-selected={tab === value}
+            tabIndex={tab === value ? 0 : -1}
+            className={tab === value ? "active" : ""}
+            onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              const position =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? tabs.length - 1
+                    : event.key === "ArrowRight"
+                      ? (index + 1) % tabs.length
+                      : event.key === "ArrowLeft"
+                        ? (index + tabs.length - 1) % tabs.length
+                        : undefined;
+              if (position === undefined) return;
+              event.preventDefault();
+              setTab(tabs[position]);
+              (
+                event.currentTarget.parentElement?.children[position] as
+                  HTMLButtonElement | undefined
+              )?.focus();
+            }}
+          >
+            {t(value)}
+          </button>
+        ))}
+      </div>
+      <section
+        role="tabpanel"
+        id={`${tabId}-panel-${tabs.indexOf(tab)}`}
+        aria-labelledby={`${tabId}-tab-${tabs.indexOf(tab)}`}
+        className="customer-detail-panel"
+      >
+        {tab === "Contact Information" && (
+          <>
+            <div className="contact-details">
+              <span>
+                <Phone size={16} />
+                {customer.phone}
               </span>
               <span>
-                <strong>
-                  {v.make} {v.model}
-                </strong>
-                <small>
-                  {v.year} · {v.plate} · {v.mileage.toLocaleString()}{" "}
-                  {t(vehicleOdometerUnit(db, v))}
-                </small>
+                <UserRound size={16} />
+                {customer.email || t("No email added")}
               </span>
-              <ArrowRight size={16} />
-            </button>
-          ))
-        ) : (
-          <p className="muted">
-            {t("No vehicles added yet. Add one from the Vehicles page.")}
-          </p>
+              <span lang="zh-Hant">
+                <MapPin size={16} />
+                {customer.address || t("No address added")}
+              </span>
+            </div>
+            <RecordAssistants
+              resource="customers"
+              values={customer as unknown as DemoRecord}
+              readOnly
+            />
+            <div className="detail-section">
+              <h3>{t("Customer notes")}</h3>
+              <p className="detail-notes" lang="zh-Hant">
+                {customer.notes || t("No notes added yet.")}
+              </p>
+            </div>
+            <ExtraCoreFields
+              resource="customers"
+              record={customer as unknown as DemoRecord}
+            />
+            <div className="detail-section">
+              <h3>{t("Service history")}</h3>
+              {orders.length ? (
+                orders.map((order) => (
+                  <button
+                    className="related-list-row"
+                    type="button"
+                    key={order.id}
+                    onClick={() => inspect("work-order", order.id)}
+                  >
+                    <span className="document-icon">
+                      <Wrench size={17} />
+                    </span>
+                    <span>
+                      <strong lang="zh-Hant">{order.title}</strong>
+                      <small>
+                        {order.number} · {dateLabel(order.createdAt)}
+                      </small>
+                    </span>
+                    <Badge status={order.status} />
+                  </button>
+                ))
+              ) : (
+                <p className="muted">
+                  {t("Their first service visit is still ahead.")}
+                </p>
+              )}
+            </div>
+          </>
         )}
-      </div>
-      <div className="detail-section">
-        <h3>{t("Service history")}</h3>
-        {orders.length ? (
-          orders.map((o) => (
-            <button
-              className="related-list-row"
-              key={o.id}
-              onClick={() => inspect("work-order", o.id)}
-            >
-              <span className="document-icon">
-                <Wrench size={17} />
-              </span>
-              <span>
-                <strong lang="zh-Hant">{o.title}</strong>
-                <small>
-                  {o.number} · {dateLabel(o.createdAt)}
-                </small>
-              </span>
-              <Badge status={o.status} />
-            </button>
-          ))
-        ) : (
-          <p className="muted">
-            {t("Their first service visit is still ahead.")}
-          </p>
+        {tab === "Invoices & Estimates" && (
+          <CustomerDocuments customerId={customer.id} />
         )}
-      </div>
-      <div className="detail-section">
-        <h3>{t("Customer notes")}</h3>
-        <p className="detail-notes" lang="zh-Hant">
-          {customer.notes || t("No notes added yet.")}
-        </p>
-      </div>
-      <ExtraCoreFields
-        resource="customers"
-        record={customer as unknown as DemoRecord}
-      />
-      <CustomerDocuments customerId={customer.id} />
+        {tab === "Vehicles" &&
+          (vehicles.length ? (
+            vehicles.map((vehicle) => (
+              <button
+                className="related-list-row"
+                type="button"
+                key={vehicle.id}
+                onClick={() => inspect("vehicle", vehicle.id)}
+              >
+                <span className="vehicle-icon">
+                  <CarFront size={21} />
+                </span>
+                <span>
+                  <strong>
+                    {vehicle.make} {vehicle.model}
+                  </strong>
+                  <small>
+                    {vehicle.year} · {vehicle.plate} ·{" "}
+                    {vehicle.mileage.toLocaleString()}{" "}
+                    {t(vehicleOdometerUnit(db, vehicle))}
+                  </small>
+                </span>
+                <ArrowRight size={16} />
+              </button>
+            ))
+          ) : (
+            <p className="muted">
+              {t("No vehicles added yet. Add one from the Vehicles page.")}
+            </p>
+          ))}
+        {tab === "Appointments" && (
+          <TableRegion label="Customer appointments">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  {["Date", "Time", "Service", "Vehicle", "Status", "Open"].map(
+                    (label) => (
+                      <th key={label} scope="col">
+                        {t(label)}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {appointments.map((appointment) => (
+                  <tr key={appointment.id}>
+                    <th scope="row">{dateLabel(appointment.date)}</th>
+                    <td>{appointment.time}</td>
+                    <td>{appointment.service}</td>
+                    <td>
+                      {db.vehicles.find(
+                        (row) => row.id === appointment.vehicleId,
+                      )?.plate || "—"}
+                    </td>
+                    <td>
+                      <Badge status={appointment.status} />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="button small"
+                        onClick={() => inspect("appointment", appointment.id)}
+                      >
+                        {t("Open")}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!appointments.length && (
+              <p className="empty-hint">
+                {t("No appointments for this customer.")}
+              </p>
+            )}
+          </TableRegion>
+        )}
+      </section>
     </div>
   );
 }

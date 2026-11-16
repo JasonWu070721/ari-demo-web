@@ -16,6 +16,8 @@ import { localDate } from "@/lib/format";
 import { useI18n } from "./i18n-provider";
 import { useWorkspace } from "./workspace-provider";
 import { Dialog, Field } from "./ui";
+import { RecordAssistants } from "./record-assistants";
+import type { AssistResource } from "@/lib/record-assists";
 
 export function RecordFields({
   fields,
@@ -299,6 +301,8 @@ export function RecordFields({
                     }
                     required={field.required}
                     min={field.min}
+                    max={field.max}
+                    multiple={field.multiple}
                     step={
                       field.type === "number" || field.type === "money"
                         ? "any"
@@ -326,12 +330,14 @@ export function RecordFields({
 }
 
 export function RecordForm({
+  resource,
   title,
   fields,
   initial,
   onSave,
   onClose,
 }: {
+  resource?: AssistResource | "parts";
   title: string;
   fields: RecordField[];
   initial?: Partial<DemoRecord>;
@@ -373,6 +379,15 @@ export function RecordForm({
   }
   return (
     <Dialog title={title} wide onClose={onClose}>
+      {(resource === "customers" || resource === "vehicles") && (
+        <RecordAssistants
+          resource={resource}
+          values={values}
+          onApply={(result) =>
+            setValues((previous) => ({ ...previous, ...result }))
+          }
+        />
+      )}
       <form action="/api/v1/records" method="post" onSubmit={save}>
         <div className="dialog-body">
           <RecordFields

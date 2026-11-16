@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import useSWR from "swr";
 import { Star, Send } from "lucide-react";
 import { api } from "@/lib/api";
+import { dateBounds } from "@/lib/date-ranges";
 import { dateOnly, localDate, shiftDate } from "@/lib/format";
 import type { DemoRecord } from "@/lib/replica";
 import { resources } from "@/lib/replica";
@@ -406,9 +407,9 @@ export function LeadsWorkspace() {
   const { db, reload, inspect, notify } = useWorkspace();
   const { session } = useSession();
   const { t, dateLabel } = useI18n();
-  const [days, setDays] = useState(30),
-    [from, setFrom] = useState(shiftDate(localDate(), -29)),
-    [to, setTo] = useState(localDate());
+  const [period, setPeriod] = useState("This Month"),
+    [from, setFrom] = useState(() => dateBounds("This Month", "", "")[0]),
+    [to, setTo] = useState(() => dateBounds("This Month", "", "")[1]);
   const [kind, setKind] = useState<LeadEventKind>("View"),
     [selectedId, setSelectedId] = useState(""),
     [editing, setEditing] = useState<DemoRecord | "new">();
@@ -450,22 +451,28 @@ export function LeadsWorkspace() {
       <div className="engagement-filters">
         <Field label={t("Period")}>
           <select
-            value={days}
+            value={period}
             onChange={(event) => {
-              const value = Number(event.target.value);
-              setDays(value);
-              if (value) {
-                setFrom(shiftDate(localDate(), 1 - value));
-                setTo(localDate());
+              const value = event.target.value;
+              setPeriod(value);
+              if (value !== "Custom") {
+                const [start, end] = dateBounds(value, "", "");
+                setFrom(start);
+                setTo(end);
               }
             }}
           >
-            {[7, 30, 90].map((value) => (
+            {[
+              "This Month",
+              "Last Month",
+              "This Year",
+              "Last Year",
+              "Custom",
+            ].map((value) => (
               <option key={value} value={value}>
-                {t("Last {count} days", { count: value })}
+                {t(value)}
               </option>
             ))}
-            <option value="0">{t("Custom")}</option>
           </select>
         </Field>
         <Field label={t("Start date")}>
@@ -474,7 +481,7 @@ export function LeadsWorkspace() {
             max={to}
             value={from}
             onChange={(event) => {
-              setDays(0);
+              setPeriod("Custom");
               setFrom(event.target.value);
             }}
           />
@@ -485,7 +492,7 @@ export function LeadsWorkspace() {
             min={from}
             value={to}
             onChange={(event) => {
-              setDays(0);
+              setPeriod("Custom");
               setTo(event.target.value);
             }}
           />

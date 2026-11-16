@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { api } from "@/lib/api";
 import { defaultLaborPrice, markedPartPrice } from "@/lib/business-rules";
-import { money, shiftDate } from "@/lib/format";
+import { localDate, money, shiftDate } from "@/lib/format";
 import {
   carmdSections,
   type VehicleReport,
@@ -43,6 +43,20 @@ function CarMdWorkspaceContent() {
   );
   const [tab, setTab] = useState<string>(flow.section || "Diagnostics");
   const [report, setReport] = useState<VehicleReport | null>(null);
+  const [vin, setVin] = useState(
+    db.vehicles.find((row) => row.id === (flow.vehicleId || db.vehicles[0]?.id))
+      ?.vin || "",
+  );
+  const reportSequence = useRef(0);
+  const reportRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => reportRequest.current?.abort(), []);
+  function clearReport() {
+    reportSequence.current += 1;
+    reportRequest.current?.abort();
+    setReport(null);
+    setError("");
+    setBusy(false);
+  }
   const [code, setCode] = useState("P0300");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,26 +64,44 @@ function CarMdWorkspaceContent() {
   const results = db.replica.records.diagnostics.filter(
     (row) => row.vehicleId === vehicleId,
   );
-  async function loadReport(refresh = false) {
+  const visibleReport =
+    report?.vehicleId === vehicleId &&
+    report.section === tab &&
+    report.odometer === vehicle?.mileage &&
+    report.unit === vehicleOdometerUnit(db, vehicle) &&
+    (tab !== "VIN information" || report.vin === vin.trim().toUpperCase())
+      ? report
+      : null;
+  async function loadReport(refresh = false, section = tab) {
+    reportRequest.current?.abort();
+    const controller = new AbortController();
+    reportRequest.current = controller;
+    const sequence = ++reportSequence.current;
     setBusy(true);
     setError("");
     try {
-      setReport(
-        await api<VehicleReport>("/carmd/report", {
-          method: "POST",
-          body: JSON.stringify({
-            vehicleId,
-            section: tab,
-            refresh,
-            requestId: crypto.randomUUID(),
-          }),
+      const result = await api<VehicleReport>("/carmd/report", {
+        method: "POST",
+        signal: controller.signal,
+        body: JSON.stringify({
+          vehicleId,
+          vin,
+          section,
+          refresh,
+          requestId: crypto.randomUUID(),
         }),
-      );
+      });
+      if (sequence !== reportSequence.current || controller.signal.aborted)
+        return;
+      setReport(result);
       await reload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load the report.");
+    } catch (error) {
+      if (sequence === reportSequence.current && !controller.signal.aborted)
+        setError(
+          error instanceof Error ? error.message : "Could not load the report.",
+        );
     } finally {
-      setBusy(false);
+      if (sequence === reportSequence.current) setBusy(false);
     }
   }
   return (
@@ -89,8 +121,11 @@ function CarMdWorkspaceContent() {
             disabled={Boolean(flow.draftId)}
             onChange={(event) => {
               setVehicleId(event.target.value);
-              setReport(null);
-              setError("");
+              setVin(
+                db.vehicles.find((row) => row.id === event.target.value)?.vin ||
+                  "",
+              );
+              clearReport();
             }}
           >
             {db.vehicles.map((row) => (
@@ -101,13 +136,21 @@ function CarMdWorkspaceContent() {
           </select>
         </Field>
         <Field label={t("VIN / serial number")}>
-          <input readOnly value={vehicle?.vin || ""} />
+          <input
+            value={vin}
+            maxLength={17}
+            onChange={(event) => {
+              setVin(event.target.value.toUpperCase());
+              clearReport();
+            }}
+          />
         </Field>
         <button
           className="button"
           onClick={() => {
+            clearReport();
             setTab("VIN information");
-            setReport(null);
+            void loadReport(false, "VIN information");
           }}
         >
           {t("Decode VIN")}
@@ -120,8 +163,7 @@ function CarMdWorkspaceContent() {
             className={tab === value ? "active" : ""}
             onClick={() => {
               setTab(value);
-              setReport(null);
-              setError("");
+              clearReport();
             }}
           >
             {t(value)}
@@ -173,6 +215,40 @@ function CarMdWorkspaceContent() {
               disabled={busy || !vehicle}
             >
               {t(busy ? "Analyzing…" : "Diagnose")}
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={busy || !vehicle}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                const sequence = reportSequence.current;
+                try {
+                  const configuration =
+                    await api<ObdConfiguration>("/obd/configuration");
+                  if (
+                    !configuration.session?.connected ||
+                    configuration.session.vehicleId !== vehicleId
+                  )
+                    throw new Error(
+                      "Connect this vehicle to a mock OBD device first.",
+                    );
+                  const reading = await api<ObdReading>("/obd/live");
+                  if (sequence !== reportSequence.current) return;
+                  if (!reading.codes.length)
+                    throw new Error("No trouble codes found.");
+                  setCode(reading.codes[0]);
+                  notify("Trouble codes loaded.");
+                } catch (error) {
+                  if (sequence === reportSequence.current)
+                    setError((error as Error).message);
+                } finally {
+                  if (sequence === reportSequence.current) setBusy(false);
+                }
+              }}
+            >
+              {t("Read DTC from OBD")}
             </button>
             <span>{t("Demo codes")} P0300 · P0420 · P0171 · P0128 · P0562</span>
           </form>
@@ -270,7 +346,7 @@ function CarMdWorkspaceContent() {
               >
                 {t(busy ? "Loading…" : "Get Data")}
               </button>
-              {report && (
+              {visibleReport && (
                 <button
                   className="button"
                   disabled={busy}
@@ -281,11 +357,15 @@ function CarMdWorkspaceContent() {
               )}
             </div>
           </div>
-          {report ? (
+          {visibleReport ? (
             <>
               <p className="muted">
-                {t(report.cached ? "Loaded from cache" : "New mock report")} ·{" "}
-                {dateLabel(report.generatedAt)}
+                {t(
+                  visibleReport.cached
+                    ? "Loaded from cache"
+                    : "New mock report",
+                )}{" "}
+                · {dateLabel(visibleReport.generatedAt)}
               </p>
               {tab === "OBD Location" && (
                 <div
@@ -303,7 +383,7 @@ function CarMdWorkspaceContent() {
                   </div>
                 </div>
               )}
-              {report.entries.map((entry) => (
+              {visibleReport.entries.map((entry) => (
                 <details open className="diagnostic-report-card" key={entry.id}>
                   <summary>
                     <strong>{entry.title}</strong>
@@ -352,12 +432,20 @@ function CarMdWorkspaceContent() {
                         setBusy(true);
                         setError("");
                         try {
-                          await api("/records/reminders", {
+                          if (
+                            visibleReport.vehicleId !== vehicleId ||
+                            visibleReport.section !== "Upcoming maintenance"
+                          )
+                            return;
+                          await api("/reminders", {
                             method: "POST",
                             body: JSON.stringify({
                               name: entry.title,
-                              customerId: vehicle!.customerId,
-                              vehicleId,
+                              vehicleId: visibleReport.vehicleId,
+                              serviceDate: localDate(),
+                              serviceOdometer: visibleReport.odometer,
+                              recurrenceMonths: 6,
+                              requestId: `carmd-reminder:${visibleReport.vehicleId}:${visibleReport.generatedAt}:${entry.id}`,
                               dueAt:
                                 entry.fields.find(
                                   ([key]) => key === "Due date",
@@ -367,7 +455,7 @@ function CarMdWorkspaceContent() {
                                   .find(([key]) => key === "Due mileage")?.[1]
                                   .replace(/[^0-9]/g, "") || 0,
                               ),
-                              unit: vehicleOdometerUnit(db, vehicle),
+                              unit: visibleReport.unit,
                               status: "Scheduled",
                               notes: entry.notes,
                             }),
@@ -894,7 +982,20 @@ export function LaborDetails({
       </div>
       <Badge status="Mock response" />
       {loadError && (
-        <p className="form-error">{t("Could not load the report.")}</p>
+        <div className="form-error" role="alert">
+          <p>
+            {t(
+              loadError instanceof Error
+                ? loadError.message
+                : "Could not load the report.",
+            )}
+          </p>
+          {source === "ProDemand" && (
+            <Link className="button" href="/settings/?panel=integrations">
+              {t("Connect ProDemand")}
+            </Link>
+          )}
+        </div>
       )}
       {guide && tab === "Parts" && (
         <>

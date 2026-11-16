@@ -52,8 +52,20 @@ export function normalizeReminder(
   body: Record<string, unknown>,
   current?: DemoRecord,
 ): DemoRecord {
-  const vehicle = db.vehicles.find((row) => row.id === body.vehicleId);
+  const vehicle = db.vehicles.find(
+    (row) => row.id === (body.vehicleId ?? current?.vehicleId),
+  );
   if (!vehicle) throw new Error("Choose a vehicle first.");
+  const workOrderId = String(body.workOrderId ?? current?.workOrderId ?? "");
+  if (workOrderId) {
+    const order = db.workOrders.find((row) => row.id === workOrderId);
+    if (
+      !order ||
+      order.vehicleId !== vehicle.id ||
+      order.customerId !== vehicle.customerId
+    )
+      throw new Error("Choose the job’s customer and vehicle.");
+  }
   const serviceDate = String(
     body.serviceDate || current?.serviceDate || localDate(),
   );
@@ -72,8 +84,23 @@ export function normalizeReminder(
   const odometer = Number(
     body.serviceOdometer ?? current?.serviceOdometer ?? vehicle.mileage,
   );
-  const dueMileage = Number(body.dueMileage ?? odometer + odoInterval);
-  const dueAt = String(body.dueAt || nextServiceDate(serviceDate, months));
+  const recurrenceChanged = ["serviceOdometer", "recurrenceOdo"].some((key) =>
+    Object.hasOwn(body, key),
+  );
+  const dateChanged = ["serviceDate", "recurrenceMonths"].some((key) =>
+    Object.hasOwn(body, key),
+  );
+  const dueMileage = Number(
+    body.dueMileage ??
+      (recurrenceChanged
+        ? odometer + odoInterval
+        : (current?.dueMileage ?? odometer + odoInterval)),
+  );
+  const dueAt = String(
+    body.dueAt ||
+      (!dateChanged && current?.dueAt) ||
+      nextServiceDate(serviceDate, months),
+  );
   const days = Number(body.notificationDays ?? current?.notificationDays ?? 7);
   if (
     ![odoInterval, odometer, dueMileage].every(
@@ -94,7 +121,7 @@ export function normalizeReminder(
     )
   )
     throw new Error("Choose a valid odometer unit.");
-  const name = String(body.name || "").trim();
+  const name = String(body.name ?? current?.name ?? "").trim();
   if (!name) throw new Error("A service name is required.");
   return {
     ...current,
@@ -104,6 +131,7 @@ export function normalizeReminder(
     version: Number(current?.version || 0) + 1,
     customerId: vehicle.customerId,
     vehicleId: vehicle.id,
+    workOrderId,
     name,
     serviceDate,
     serviceOdometer: odometer,
@@ -114,10 +142,10 @@ export function normalizeReminder(
     dueAt,
     dueMileage,
     notificationDays: days,
-    email: body.email !== false,
-    sms: body.sms === true,
-    notify: body.notify !== false,
+    email: (body.email ?? current?.email) !== false,
+    sms: (body.sms ?? current?.sms) === true,
+    notify: (body.notify ?? current?.notify) !== false,
     status: String(current?.status || "Scheduled"),
-    notes: String(body.notes || ""),
+    notes: String(body.notes ?? current?.notes ?? ""),
   };
 }

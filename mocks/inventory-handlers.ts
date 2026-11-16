@@ -2,6 +2,9 @@ import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
 import { readFields } from "./replica-handlers";
+import { normalizePackage } from "@/lib/canned-jobs";
+import { defaultLaborServices } from "@/lib/inventory-services";
+import { resources, type DemoRecord } from "@/lib/replica";
 import { coreFields } from "@/lib/replica";
 import type { Part } from "@/lib/types";
 import { recordManualInventoryCost } from "@/lib/inventory-costs";
@@ -11,6 +14,160 @@ const base = "*/api/v1/inventory";
 const fail = (message: string, status = 422) =>
   HttpResponse.json({ message }, { status });
 export const inventoryHandlers = [
+  http.post(`${base}/services`, async ({ request }) => {
+    const db = getDatabase(),
+      body = (await request.json()) as Record<string, unknown>;
+    const existing = db.replica.records.services.find(
+      (row) => body.requestId && row.operationRequestId === body.requestId,
+    );
+    if (existing) return HttpResponse.json(existing);
+    try {
+      const data = readFields(db, resources.services.fields, body);
+      if (
+        db.replica.records.services.some(
+          (row) =>
+            String(row.code).toLowerCase() === String(data.code).toLowerCase(),
+        )
+      )
+        return fail("A labor service with this code already exists.");
+      if (!["Hourly", "Fixed"].includes(String(body.pricingMode)))
+        return fail("Choose a labor pricing type.");
+      const row = {
+        ...data,
+        id: `service-${crypto.randomUUID()}`,
+        createdAt: new Date().toISOString(),
+        version: 1,
+        pricingMode: String(body.pricingMode),
+        origin: "Manual",
+        operationRequestId: String(body.requestId || crypto.randomUUID()),
+      };
+      db.replica.records.services.unshift(row);
+      saveDatabase(db);
+      return HttpResponse.json(row, { status: 201 });
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+  }),
+  http.patch(`${base}/services/:id`, async ({ params, request }) => {
+    const db = getDatabase(),
+      row = db.replica.records.services.find((row) => row.id === params.id),
+      body = (await request.json()) as Record<string, unknown>;
+    if (!row) return fail("Record not found.", 404);
+    if (body.requestId && row.lastRequestId === body.requestId)
+      return HttpResponse.json(row);
+    if (body.expectedVersion !== Number(row.version || 1))
+      return fail("This labor service changed. Reopen it before saving.", 409);
+    try {
+      const data = readFields(db, resources.services.fields, body, row);
+      if (
+        db.replica.records.services.some(
+          (service) =>
+            service.id !== row.id &&
+            String(service.code).toLowerCase() ===
+              String(data.code).toLowerCase(),
+        )
+      )
+        return fail("A labor service with this code already exists.");
+      if (!["Hourly", "Fixed"].includes(String(body.pricingMode)))
+        return fail("Choose a labor pricing type.");
+      Object.assign(row, data, {
+        pricingMode: String(body.pricingMode),
+        version: Number(row.version || 1) + 1,
+        lastRequestId: String(body.requestId || crypto.randomUUID()),
+        updatedAt: new Date().toISOString(),
+      });
+      saveDatabase(db);
+      return HttpResponse.json(row);
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+  }),
+  http.get(`${base}/services/catalog`, () => {
+    const db = getDatabase();
+    return HttpResponse.json(
+      defaultLaborServices.map((row) => ({
+        ...row,
+        addedId:
+          db.replica.records.services.find(
+            (service) =>
+              service.catalogId === row.id ||
+              String(service.code).toLowerCase() ===
+                String(row.code).toLowerCase(),
+          )?.id || "",
+      })),
+    );
+  }),
+  http.post(`${base}/services/import`, async ({ request }) => {
+    const body = (await request.json()) as { ids: string[] };
+    if (
+      !Array.isArray(body.ids) ||
+      !body.ids.length ||
+      body.ids.some((id) => !defaultLaborServices.some((row) => row.id === id))
+    )
+      return fail("Choose default labor services to add.");
+    const db = getDatabase(),
+      added: DemoRecord[] = [];
+    for (const id of new Set(body.ids)) {
+      const source = defaultLaborServices.find((row) => row.id === id)!;
+      let row = db.replica.records.services.find(
+        (service) =>
+          service.catalogId === id ||
+          String(service.code).toLowerCase() ===
+            String(source.code).toLowerCase(),
+      );
+      if (!row) {
+        row = {
+          ...source,
+          id: `service-${crypto.randomUUID()}`,
+          catalogId: id,
+          origin: "Default",
+          version: 1,
+          createdAt: new Date().toISOString(),
+        };
+        db.replica.records.services.unshift(row);
+      }
+      added.push(row);
+    }
+    saveDatabase(db);
+    return HttpResponse.json(added, { status: 201 });
+  }),
+  http.post(`${base}/packages`, async ({ request }) => {
+    const db = getDatabase(),
+      body = (await request.json()) as Record<string, unknown>;
+    if (!body.requestId) return fail("A request identifier is required.");
+    const previous = db.replica.records.packages.find(
+      (row) => row.operationRequestId === body.requestId,
+    );
+    if (previous) return HttpResponse.json(previous);
+    try {
+      const row = normalizePackage(db, body);
+      row.operationRequestId = String(body.requestId);
+      db.replica.records.packages.unshift(row);
+      saveDatabase(db);
+      return HttpResponse.json(row, { status: 201 });
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+  }),
+  http.patch(`${base}/packages/:id`, async ({ params, request }) => {
+    const db = getDatabase(),
+      row = db.replica.records.packages.find((row) => row.id === params.id),
+      body = (await request.json()) as Record<string, unknown>;
+    if (!row) return fail("Record not found.", 404);
+    if (body.requestId && row.lastRequestId === body.requestId)
+      return HttpResponse.json(row);
+    if (body.expectedVersion !== Number(row.version || 1))
+      return fail("This package changed. Reopen it before saving.", 409);
+    try {
+      const next = normalizePackage(db, body, row);
+      next.lastRequestId = String(body.requestId || crypto.randomUUID());
+      Object.assign(row, next);
+      saveDatabase(db);
+      return HttpResponse.json(row);
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+  }),
   http.get(base, () => HttpResponse.json(getDatabase().replica.inventory)),
   http.patch(`${base}/batch`, async ({ request }) => {
     const body = (await request.json()) as {

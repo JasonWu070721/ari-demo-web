@@ -1,3 +1,4 @@
+import { packageLines } from "./canned-jobs";
 import {
   defaultItemTax,
   defaultLaborPrice,
@@ -45,47 +46,48 @@ export function packageItems(
   );
   if (!bundle) throw new Error("The selected package is unavailable.");
   const instanceId = crypto.randomUUID();
-  const items: LineItem[] = [];
-  for (const id of Array.isArray(bundle.partIds) ? bundle.partIds : []) {
-    const part = db.parts.find((row) => row.id === id);
-    if (!part)
+  const explicitLines =
+    typeof bundle.items === "string" && Boolean(bundle.items.trim());
+  const items: LineItem[] = packageLines(db, bundle).map((line) => {
+    const part =
+      line.type === "Part"
+        ? db.parts.find((row) => row.id === line.referenceId)
+        : undefined;
+    const service =
+      line.type === "Labor"
+        ? db.replica.records.services.find((row) => row.id === line.referenceId)
+        : undefined;
+    if (line.referenceId && !(part || service))
       throw new Error(
         "A package item is unavailable. Update the package before adding it.",
       );
-    items.push({
+    const fixed =
+      service?.pricingMode === "Fixed" ||
+      (service?.pricingMode !== "Hourly" &&
+        db.replica.preferences.laborRateFixed === true);
+    const price = explicitLines
+      ? line.price
+      : part
+        ? markedPartPrice(db, part.cost, part.price, customerId)
+        : Number(fixed ? service?.price : service?.rate) ||
+          defaultLaborPrice(db, customerId);
+    return {
       id: crypto.randomUUID(),
-      name: part.name,
-      type: "Part",
-      partId: part.id,
-      quantity: 1,
-      price: markedPartPrice(db, part.cost, part.price, customerId),
-      cost: part.cost,
-      unit: part.unit,
-      taxRate: defaultItemTax(db, "Part", customerId),
-    });
-  }
-  for (const id of Array.isArray(bundle.serviceIds) ? bundle.serviceIds : []) {
-    const service = db.replica.records.services.find((row) => row.id === id);
-    if (!service)
-      throw new Error(
-        "A package item is unavailable. Update the package before adding it.",
-      );
-    items.push({
-      id: crypto.randomUUID(),
-      name: String(service.name),
-      type: "Labor",
-      quantity: db.replica.preferences.laborRateFixed
-        ? 1
-        : Number(service.duration) || 1,
-      price: db.replica.preferences.laborRateFixed
-        ? Number(service.price) || defaultLaborPrice(db, customerId)
-        : Number(service.rate) || defaultLaborPrice(db, customerId),
+      name: line.name,
+      type: line.type,
+      quantity: line.quantity,
+      price,
+      partId: part?.id,
       cost:
-        defaultLaborPrice(db, customerId) *
-        (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
-      taxRate: defaultItemTax(db, "Labor", customerId),
-    });
-  }
+        part?.cost ??
+        (explicitLines
+          ? line.cost
+          : defaultLaborPrice(db, customerId) *
+            (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100)),
+      unit: part?.unit,
+      taxRate: defaultItemTax(db, line.type, customerId),
+    };
+  });
   if (!items.length)
     throw new Error("Add parts or labor to the package first.");
   const listTotal = lineSubtotal(items),

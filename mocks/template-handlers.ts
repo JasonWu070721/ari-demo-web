@@ -1,6 +1,8 @@
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
+import { requestActor } from "./access";
+import { recordJobChange } from "@/lib/job-cards";
 import {
   asTemplate,
   defaultDocumentHtml,
@@ -96,7 +98,36 @@ export const templateHandlers = [
           ? db.workOrders.find((row) => row.id === params.id)
           : undefined;
     if (!document) return failure("Record not found.", 404);
-    const body = (await request.json()) as { templateId: string };
+    const body = (await request.json()) as {
+      templateId: string;
+      expectedVersion: number;
+      requestId?: string;
+    };
+    const requestKey = body.requestId
+      ? `templateAssignment.${requestActor()?.userId}.${body.requestId}`
+      : "";
+    if (requestKey && db.replica.preferences[requestKey]) {
+      const prior = JSON.parse(String(db.replica.preferences[requestKey])) as {
+        id: string;
+        kind: string;
+        templateId: string;
+      };
+      if (
+        prior.id !== document.id ||
+        prior.kind !== params.kind ||
+        prior.templateId !== (body.templateId || "")
+      )
+        return failure(
+          "This request has already been used for another change.",
+          409,
+        );
+      return HttpResponse.json(document);
+    }
+    if (body.expectedVersion !== (document.version || 1))
+      return failure(
+        "This document changed. Refresh before assigning a template.",
+        409,
+      );
     if (
       body.templateId &&
       !db.replica.records.templates.some(
@@ -112,6 +143,25 @@ export const templateHandlers = [
       (row) => row.id === body.templateId,
     );
     document.templateSnapshot = template ? asTemplate(template) : undefined;
+    if ("kind" in document) {
+      document.version = (document.version || 1) + 1;
+      document.updatedAt = new Date().toISOString();
+    } else {
+      document.version ||= 1;
+      recordJobChange(
+        db,
+        document,
+        "文件模板已更新",
+        template?.name ? String(template.name) : "預設模板",
+        requestActor()?.name,
+      );
+    }
+    if (requestKey)
+      db.replica.preferences[requestKey] = JSON.stringify({
+        id: document.id,
+        kind: params.kind,
+        templateId: body.templateId || "",
+      });
     saveDatabase(db);
     return HttpResponse.json(document);
   }),

@@ -6,7 +6,7 @@ import { DraftFlowBanner, useDraftTransfer } from "./document-drafts";
 /* eslint-disable @next/next/no-img-element -- Editor previews display browser-local image data URLs. */
 
 import Link from "next/link";
-import { useState, type DragEvent, type FormEvent } from "react";
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,6 +16,11 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
+import {
+  defaultInspectionAppearance,
+  inspectionAppearance,
+  inspectionFonts,
+} from "@/lib/inspection-settings";
 import { api } from "@/lib/api";
 import { localDate } from "@/lib/format";
 import {
@@ -52,13 +57,16 @@ function InspectionTemplateEditor({
   onClose: () => void;
   onUse: (id: string) => void;
 }) {
-  const { reload, notify } = useWorkspace();
+  const { db, reload, notify } = useWorkspace();
   const { t } = useI18n();
   const [name, setName] = useState(String(record?.name || "全車安全檢查模板"));
   const [description, setDescription] = useState(
     String(record?.description || ""),
   );
   const [active, setActive] = useState(record?.active !== false);
+  const [appearance, setAppearance] = useState(() =>
+    inspectionAppearance(record?.appearance, db.replica.preferences),
+  );
   const [categories, setCategories] = useState<InspectionCategory[]>(() =>
     inspectionCategories(record?.sections || "車輛安全檢查"),
   );
@@ -82,6 +90,7 @@ function InspectionTemplateEditor({
             name,
             description,
             active,
+            appearance,
             categories,
             expectedVersion: Number(record?.version || 0),
           }),
@@ -170,6 +179,124 @@ function InspectionTemplateEditor({
           />
           {t("Active")}
         </label>
+        <details className="inspection-appearance-settings">
+          <summary>{t("Inspection Template Settings")}</summary>
+          <div className="form-grid">
+            <Field label={t("Font family")}>
+              <select
+                value={appearance.font}
+                onChange={(event) =>
+                  setAppearance({ ...appearance, font: event.target.value })
+                }
+              >
+                {inspectionFonts.map((font) => (
+                  <option key={font}>{font}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("Font size")}>
+              <input
+                type="number"
+                min="10"
+                max="24"
+                value={appearance.fontSize}
+                onChange={(event) =>
+                  setAppearance({
+                    ...appearance,
+                    fontSize: Number(event.target.value),
+                  })
+                }
+              />
+            </Field>
+            <Field label={t("Header color")}>
+              <input
+                type="color"
+                value={appearance.headerColor}
+                onChange={(event) =>
+                  setAppearance({
+                    ...appearance,
+                    headerColor: event.target.value,
+                  })
+                }
+              />
+            </Field>
+            <Field label={t("Checklist color")}>
+              <input
+                type="color"
+                value={appearance.checklistColor}
+                onChange={(event) =>
+                  setAppearance({
+                    ...appearance,
+                    checklistColor: event.target.value,
+                  })
+                }
+              />
+            </Field>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={appearance.showLogo}
+                onChange={(event) =>
+                  setAppearance({
+                    ...appearance,
+                    showLogo: event.target.checked,
+                  })
+                }
+              />
+              {t("Show logo")}
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={appearance.showBanner}
+                onChange={(event) =>
+                  setAppearance({
+                    ...appearance,
+                    showBanner: event.target.checked,
+                  })
+                }
+              />
+              {t("Show inspection banner")}
+            </label>
+          </div>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={appearance.disclaimerOverride}
+              onChange={(event) =>
+                setAppearance({
+                  ...appearance,
+                  disclaimerOverride: event.target.checked,
+                })
+              }
+            />
+            {t("Override inspection disclaimer")}
+          </label>
+          <Field label={t("Inspection disclaimer")}>
+            <textarea
+              rows={3}
+              disabled={!appearance.disclaimerOverride}
+              value={appearance.disclaimer}
+              onChange={(event) =>
+                setAppearance({ ...appearance, disclaimer: event.target.value })
+              }
+            />
+          </Field>
+          <button
+            type="button"
+            className="button small"
+            onClick={() =>
+              setAppearance(
+                inspectionAppearance(
+                  defaultInspectionAppearance,
+                  db.replica.preferences,
+                ),
+              )
+            }
+          >
+            {t("Reset appearance to default")}
+          </button>
+        </details>
         <div className="inspection-category-list">
           {categories.map((category, index) => (
             <section
@@ -606,6 +733,10 @@ export function InspectionEditor({
         )
       : inspectionResults(record),
   );
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const [photoSource, setPhotoSource] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState("");
   const [images, setImages] = useState<InspectionPhoto[]>(() =>
     inspectionPhotos(record),
   );
@@ -658,6 +789,31 @@ export function InspectionEditor({
     date !== String(saved?.date || localDate()) ||
     technician !== String(saved?.technician || db.settings.owner);
   const categories = [...new Set(results.map((row) => row.category))];
+  async function addPhotos(files: File[]) {
+    if (files.length > 10 || files.length + images.length > 50) {
+      setError(
+        "Upload up to 10 images at a time, with at most 50 per inspection.",
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const next = await Promise.all(
+        files.map(async (file) => ({
+          id: crypto.randomUUID(),
+          src: await readImage(file),
+          caption: "檢查紀錄照片",
+        })),
+      );
+      setImages((rows) => [...rows, ...next]);
+      setPhotoSource(false);
+      setError("");
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   function updateResult(id: string, changes: Partial<InspectionResult>) {
     setResults((rows) =>
       rows.map((row) => (row.id === id ? { ...row, ...changes } : row)),
@@ -948,52 +1104,96 @@ export function InspectionEditor({
           )}
           {tab === "Pictures" && (
             <div className="inspection-pictures">
-              <label className="file-drop">
+              <button
+                type="button"
+                className="file-drop"
+                disabled={busy || images.length >= 50}
+                onClick={() => {
+                  setSelectedPhoto("");
+                  setPhotoSource(true);
+                }}
+              >
                 <Plus size={23} />
                 <strong>{t("Add inspection photos")}</strong>
                 <small>
                   {t("Up to 10 images per upload, 50 images per inspection")}
                 </small>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  multiple
-                  onChange={async (event) => {
-                    const files = Array.from(event.target.files || []);
-                    if (
-                      files.length > 10 ||
-                      files.length + images.length > 50
-                    ) {
-                      setError(
-                        "Upload up to 10 images at a time, with at most 50 per inspection.",
-                      );
-                      return;
-                    }
-                    try {
-                      const next = await Promise.all(
-                        files.map(async (file) => ({
-                          id: crypto.randomUUID(),
-                          src: await readImage(file),
-                          caption: "檢查紀錄照片",
-                        })),
-                      );
-                      setImages((rows) => [...rows, ...next]);
-                      setError("");
-                    } catch (e) {
-                      setError(
-                        e instanceof Error
-                          ? e.message
-                          : "Could not read the file.",
-                      );
-                    }
-                    event.target.value = "";
-                  }}
-                />
-              </label>
+              </button>
+              <input
+                ref={cameraInput}
+                hidden
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                capture="environment"
+                onChange={(event) => {
+                  void addPhotos(Array.from(event.target.files || []));
+                  event.target.value = "";
+                }}
+              />
+              <input
+                ref={galleryInput}
+                hidden
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                onChange={(event) => {
+                  void addPhotos(Array.from(event.target.files || []));
+                  event.target.value = "";
+                }}
+              />
+              {photoSource && (
+                <Dialog
+                  title="Photo source"
+                  onClose={() => setPhotoSource(false)}
+                >
+                  <div className="dialog-body form-stack">
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy}
+                      onClick={() => cameraInput.current?.click()}
+                    >
+                      {t("Camera")}
+                    </button>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy}
+                      onClick={() => galleryInput.current?.click()}
+                    >
+                      {t("Gallery")}
+                    </button>
+                    {selectedPhoto && (
+                      <button
+                        type="button"
+                        className="button danger-outline"
+                        onClick={() => {
+                          setImages((rows) =>
+                            rows.filter((row) => row.id !== selectedPhoto),
+                          );
+                          setPhotoSource(false);
+                        }}
+                      >
+                        {t("Delete image")}
+                      </button>
+                    )}
+                  </div>
+                </Dialog>
+              )}
               <div className="inspection-photo-grid">
                 {images.map((image, index) => (
                   <article key={image.id}>
-                    <img src={image.src} alt={image.caption} />
+                    <button
+                      type="button"
+                      className="inspection-photo-source-button"
+                      aria-label={t("Photo source")}
+                      onClick={() => {
+                        setSelectedPhoto(image.id);
+                        setPhotoSource(true);
+                      }}
+                    >
+                      <img src={image.src} alt={image.caption} />
+                    </button>
                     <input
                       aria-label={t("Photo caption")}
                       value={image.caption}

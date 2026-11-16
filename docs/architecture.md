@@ -66,3 +66,7 @@ UI 元件檔案位於 `components/`，領域檔案位於 `lib/`，handler 位於
 正式文件保存工料及政策快照，草稿另外保存尚未提交的表單值。模板 HTML 經 DOMPurify、受限 CSS 及 URL 處理後，於 sandbox iframe 預覽。模板運算式經 jsep AST 求值，文件列資料由指定 class 展開。
 
 畫面列印使用瀏覽器 print CSS，文件模板列印使用 iframe 的 print。報表與收據下載 PDF 使用 `pdf-lib`、`@pdf-lib/fontkit` 與本機繁中字型。兩種輸出入口在 [報表文件](features/dashboard-reports.md) 及 [收據文件](features/payments-accounting.md) 有各自的驗收條件。
+
+## 樣式載入
+
+全域 Tailwind CSS 使用 Turbopack loader，規則排除 `*.module.css`。CSS Modules 由 Next.js 原生處理 scoped class exports，工資／套裝／付款專用元件使用 [operations.module.css](../components/operations.module.css)。修改 loader 時，以 production build 後的瀏覽器 computed style 驗證兩種樣式來源。

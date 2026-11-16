@@ -34,7 +34,7 @@
 
 ## 共用列表與全域工具
 
-列表共用 [record-grid.tsx](../../components/record-grid.tsx)，提供欄位顯示、排序、雙條件篩選、日期區間、分頁、CSV、清單模式、封存顯示與批次刪除。顯示偏好可依使用者保存。
+列表共用 [record-grid.tsx](../../components/record-grid.tsx)，提供欄位顯示、排序、雙條件篩選、日期區間、分頁、CSV／Excel、清單模式、封存顯示與批次刪除。顯示偏好可依使用者保存。
 
 全域搜尋以 `Ctrl / ⌘ K` 開啟，結果導向對應資料。全域通知整合低庫存、逾期、工單與排程訊息。Home 快速筆記與捷徑也可新增／編輯及保存排序。
 
@@ -93,3 +93,9 @@ HTML、樣式及圖片／連結 URL 經清理後放入 sandbox iframe。預設�
 ## 模板驗收
 
 先以發票插入客戶、車輛、日期、PO 與金額運算式，再加入工料重複列並切換不同文件預覽。另以 Payment Receipt 測試多張帳單分攤列及退款後狀態。儲存、還原版本、另一分頁更新與 HTML／JSON 往返均應保留預期內容。
+
+## 匯入格式、期限與同步
+
+Import 提供格式說明、欄位順序、繁中範例列及可下載模板，client 與 handler 均限制每次最多 500 筆。零件支援原站 CSV `id,name,price,stock_qty,cost,category,unit,warehouse,ymm,notes`，映射 `id→sku`、`stock_qty→stock`、`ymm→fitment`，亦接受既有內部欄名格式。含逗號文字以雙引號包住，數值採小數點格式。
+
+回收桶顯示 Expires、7 天保留說明及 Empty Trash。單筆永久刪除與清空共用 Settings.Edit 權限，還原仍執行既有領域驗證。客戶及付款列表的 Send All to QuickBooks 使用各自 Edit 權限、連線狀態及傳入資料 ID，完成時顯示同步筆數。

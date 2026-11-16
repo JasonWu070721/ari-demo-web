@@ -1,3 +1,6 @@
+import { normalizeReminder } from "@/lib/service-reminders";
+import { reconcileServiceNotifications } from "@/lib/notifications";
+import { validEmailAddresses } from "@/lib/email-addresses";
 import { canReceivePayment } from "@/lib/payments";
 import { documentSettings } from "@/lib/document-settings";
 import { discountAmount, type DiscountRule } from "@/lib/document-pricing";
@@ -122,7 +125,11 @@ export function readFields(
       throw new Error("Complete all required fields.");
     if (field.type === "number" || field.type === "money") {
       const amount = value === "" ? 0 : Number(value);
-      if (!Number.isFinite(amount) || amount < (field.min ?? 0))
+      if (
+        !Number.isFinite(amount) ||
+        amount < (field.min ?? 0) ||
+        (field.max !== undefined && amount > field.max)
+      )
         throw new Error("Enter a valid non-negative number.");
       data[field.key] = amount;
     } else if (field.type === "checkbox") {
@@ -157,6 +164,12 @@ export function readFields(
         Number.isNaN(Date.parse(text))
       )
         throw new Error("Enter a valid date.");
+      if (
+        text &&
+        field.type === "email" &&
+        (!validEmailAddresses(text) || (!field.multiple && text.includes(",")))
+      )
+        throw new Error("Enter a valid email address.");
       data[field.key] = text;
     }
   }
@@ -530,6 +543,7 @@ export const replicaHandlers = [
     invoice.paid = Math.round((invoice.paid + payment.amount) * 100) / 100;
     recordInvoicePaymentChange(invoice, requestActor()?.name);
     payment.status = "Received";
+    payment.version = Number(payment.version || 1) + 1;
     invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
     recordLog(db, "Payment recorded.", "Payments");
     saveDatabase(db);
@@ -651,11 +665,13 @@ export const replicaHandlers = [
         body.requestId &&
         (body.workOrderId ||
           resource === "timeEntries" ||
+          resource === "reminders" ||
           resource === "accounting")
       ) {
         const existing = db.replica.records[resource].find(
           (row) =>
-            row.operationRequestId === body.requestId &&
+            (row.operationRequestId === body.requestId ||
+              row.requestId === body.requestId) &&
             (!body.workOrderId || row.workOrderId === body.workOrderId),
         );
         if (existing) {
@@ -681,11 +697,10 @@ export const replicaHandlers = [
         )
           return failure("Choose the job’s customer and vehicle.");
       }
-      const data = readFields(
-        db,
-        resources[resource].fields as RecordField[],
-        body,
-      );
+      const data =
+        resource === "reminders"
+          ? normalizeReminder(db, body)
+          : readFields(db, resources[resource].fields as RecordField[], body);
       if (
         resource === "users" &&
         (!String(data.pin).trim() ||
@@ -742,6 +757,7 @@ export const replicaHandlers = [
         ...(body.requestId &&
         (body.workOrderId ||
           resource === "timeEntries" ||
+          resource === "reminders" ||
           resource === "accounting")
           ? { operationRequestId: String(body.requestId) }
           : {}),
@@ -760,6 +776,10 @@ export const replicaHandlers = [
       }
       if (resource === "accounting") recordPurchaseCosts(db, record);
       db.replica.records[resource].unshift(record);
+      if (resource === "reminders") {
+        reconcileServiceNotifications(db, record);
+        await captureNotificationTemplates(db);
+      }
       const linkedOrder = db.workOrders.find(
         (order) => order.id === data.workOrderId,
       );
@@ -799,6 +819,19 @@ export const replicaHandlers = [
           "This record has changed. Reopen it to load the latest version.",
           409,
         );
+      if (resource === "reminders") {
+        if (
+          body.expectedVersion !== undefined &&
+          Number(body.expectedVersion) !== Number(record.version || 1)
+        )
+          return failure("This reminder changed. Reload before saving.", 409);
+        Object.assign(record, normalizeReminder(db, body, record));
+        reconcileServiceNotifications(db, record);
+        await captureNotificationTemplates(db);
+        recordLog(db, "Updated", resources[resource].title);
+        saveDatabase(db);
+        return HttpResponse.json(record);
+      }
       if (resource === "campaigns")
         return HttpResponse.json(
           saveCampaign(
@@ -1112,6 +1145,12 @@ export const replicaHandlers = [
           });
         record.customerId = customerId;
         record.status = "Converted";
+      }
+      if (resource === "reminders") {
+        record.version = Number(record.version || 1) + 1;
+        record.updatedAt = new Date().toISOString();
+        reconcileServiceNotifications(db, record);
+        await captureNotificationTemplates(db);
       }
       const linkedOrder = db.workOrders.find(
         (order) => order.id === record.workOrderId,
@@ -1698,21 +1737,56 @@ export const replicaHandlers = [
     saveDatabase(db);
     return HttpResponse.json({ verified: true });
   }),
-  http.post(`${base}/integrations/:provider/sync`, ({ params }) => {
-    const db = getDatabase();
-    const provider = String(params.provider);
-    if (!db.replica.preferences[`integration.${provider}`])
-      return failure("Connect the mock account first.");
-    const count =
-      db.customers.length +
-      db.parts.length +
-      db.replica.records.services.length +
-      db.invoices.filter((i) => i.kind === "Invoice").length;
-    db.replica.preferences[`sync.${provider}`] = new Date().toISOString();
-    recordLog(db, "Mock sync", provider);
-    saveDatabase(db);
-    return HttpResponse.json({ records: count });
-  }),
+  http.post(
+    `${base}/integrations/:provider/sync`,
+    async ({ params, request }) => {
+      const db = getDatabase();
+      const provider = String(params.provider);
+      if (!db.replica.preferences[`integration.${provider}`])
+        return failure("Connect the mock account first.");
+      const body = (await request.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      let ids: string[] = [];
+      let resource = "";
+      let count =
+        db.customers.length +
+        db.parts.length +
+        db.replica.records.services.length +
+        db.invoices.filter((row) => row.kind === "Invoice").length;
+      if (provider === "QuickBooks" && body.resource) {
+        resource = String(body.resource);
+        if (
+          !["customers", "payments"].includes(resource) ||
+          !Array.isArray(body.ids) ||
+          !body.ids.length
+        )
+          return failure("Choose records to synchronize.");
+        const accessModule =
+          resource === "customers" ? "Customers" : "Payments";
+        if (!hasAccess(requestActor(), accessModule, "Edit"))
+          return failure("Your role does not allow this action.", 403);
+        const records = resource === "customers" ? db.customers : db.payments;
+        ids = [...new Set(body.ids.map(String))];
+        if (ids.some((id) => !records.some((row) => row.id === id)))
+          return failure("Record not found.", 404);
+        count = ids.length;
+        const syncedAt = new Date().toISOString();
+        for (const row of records.filter((row) => ids.includes(row.id)))
+          Object.assign(row, { quickBooksSyncedAt: syncedAt });
+      }
+      db.replica.preferences[`sync.${provider}`] = new Date().toISOString();
+      addActivity(db, {
+        user: requestActor()?.name,
+        action: "已模擬同步會計資料",
+        resource: resource || provider,
+        details: `${provider} · ${count} 筆`,
+      });
+      saveDatabase(db);
+      return HttpResponse.json({ records: count, resource, ids });
+    },
+  ),
   http.post(`${base}/import`, async ({ request }) => {
     await delay(250);
     const { resource, rows } = (await request.json()) as {
@@ -1725,6 +1799,8 @@ export const replicaHandlers = [
       !rows.length
     )
       return failure("Choose a supported import source and records.");
+    if (rows.length > 500)
+      return failure("Import up to 500 records at a time.");
     const db = getDatabase();
     const fields =
       resource === "vendors"
@@ -1856,6 +1932,14 @@ export const replicaHandlers = [
     reconcileNotifications(db);
     saveDatabase(db);
     return HttpResponse.json({ restored: true });
+  }),
+  http.delete(`${base}/trash`, () => {
+    const db = getDatabase();
+    const deleted = db.replica.trash.length;
+    db.replica.trash = [];
+    recordLog(db, "Empty trash", "Settings");
+    saveDatabase(db);
+    return HttpResponse.json({ deleted });
   }),
   http.delete(`${base}/trash/:id`, async ({ params }) => {
     const db = getDatabase();

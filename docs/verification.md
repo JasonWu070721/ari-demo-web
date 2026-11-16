@@ -77,3 +77,31 @@ npm run build
 | 庫存與採購 | 驗收、重試、修改、刪除、還原、成本事件與既有文件成本 |
 | 預約與通知 | 時段、相接／重疊、多日、容量、取消及重試 |
 | 文件結構 | 索引、相對連結、API 目錄及能力表 |
+
+## 2026-11-16 深層介面與連動驗收
+
+[tests/workflow-completion.test.ts](../tests/workflow-completion.test.ts) 新增 12 個回歸案例，涵蓋報表日期與權限、模板指定 CAS、工單／獨立提醒與預設 Workflow、工時完整識別、診斷上下文、檢查外觀快照、多 email、QuickBooks 選取與授權、500 筆限制、回收期限、付款更正與收據、免費／固定工資及逐列套裝。
+
+本輪瀏覽器採 production 靜態輸出與獨立 Chromium context，桌面 1440×1000、手機 390×844，預設繁中並驗證英文切換。Browser plugin 不可用，本輪使用 Playwright MCP。
+
+| 流程 | 已觀察結果 |
+| --- | --- |
+| 客戶工資覆寫 | 全域 New Invoice 選客戶後，空白預設工資 1200→1800。手改 1900 後切換客戶，保留 1900。 |
+| 文件就地建檔與採購 | 建立繁中零件及工資後回到同一草稿。供應商購物車→Review→Create PO 的明細帶回，標題與既有明細完整保留。 |
+| 文件欄位 | 關閉 Cost 並保存後，列成本欄隱藏。Unit／Taxable 及逐列稅額保留。 |
+| 客戶詳情與助手 | 四分頁、11 欄帳單表、車輛與預約可切換。Import Contacts→Run→Apply 帶入多 email 與座標，通過主表單儲存。 |
+| 工資與套裝 | Default Services 匯入後記錄數增加並顯示 Already added。套裝逐列計算 2×100 + 1.5×1200 = 2000，手動改固定總價 1900 並保存。 |
+| 診斷延遲回應 | 將報告回應延遲 1.4 秒，期間切至另一車輛，舊報告與提醒按鈕清除。新車報告建立提醒，保存正確 vehicleId 與 30000 到期里程。 |
+| 工時指南重設 | 改 Expert Support 並選零件／取消工資，再按 Reset／Clear，來源回 ARI、工資勾選恢復、所有零件取消。 |
+| 工時識別 | 兩張帳單均有 new-1，第一張的工時編輯器選回第一張 invoiceId／new-1。 |
+| 報表日期與匯出 | Invoice Date 取得 200。唯讀角色看得到報表，主匯出與 grid CSV／Excel 隱藏。加 Reports.Create 後兩處匯出可見。當頁 Excel 實際下載且可辨識為 xlsx。 |
+| 付款修正與收據 | 既有付款 10000→9000，帳單淨已付同步。付款 selector 的固定狀態入口、選取與分攤可操作，支票付款成功後開啟收據並下載有效 PDF。 |
+| 檢查模板 | 保存 Verdana、#336699 標題與繁中聲明，Use Template 建立檢查、圖庫匯入照片並保存。預覽 HTML 含相同字型、色彩及聲明。 |
+| 舊資料遷移 | IndexedDB 注入 Schema 10 的 Months／interval 6／dueMileage 0，重新載入後為 Schema 11、km、月份 6、到期里程補入。 |
+| 響應式與樣式 | CSS Modules 產生 scoped class，套裝卡片 computed display 為 grid，工資工具列為 flex。390px Dashboard 的 document scrollWidth 為 390。 |
+
+驗收過程修正了 Turbopack 的 CSS loader 範圍，讓 CSS Modules 經原生 scoped-class 處理。重新建置後確認 class exports 與排版正常。應用程式頁面錯誤事件為 0，最終命令結果與私人網站版本於交付時核對。
+
+本輪最終命令結果為 `npm test` 33 項通過、`tsc --noEmit --incremental false` 通過、應用程式 ESLint 通過，以及 `next build` 成功輸出 36 項靜態頁面／資源。`npm run lint` exit 0，93 項既有警告皆來自 `.agents/skills/impeccable` 工具檔案。
+
+免費工資的明確 0 元售價已驗證，Hourly／Fixed 明細計價共用規則，文件就地建檔、服務選取及跨頁草稿採同一套數量與價格。客戶百分比欄位以數值顯示，與貨幣欄位各自使用對應格式。

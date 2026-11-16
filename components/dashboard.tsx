@@ -13,6 +13,7 @@ import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
 import { PageHeading } from "./ui";
 import { RecordGrid, type GridColumn } from "./record-grid";
+import { DashboardMonthlyChart } from "./dashboard-monthly-chart";
 import { ReportBars } from "./report-bars";
 
 export function PeriodSelect({
@@ -126,6 +127,7 @@ export function Dashboard() {
       columns={columns}
       initialPageSize={5}
       initialColumns={columns.map((column) => column.key)}
+      exportPermission={{ module: "Reports", action: "Create" }}
       onOpen={open}
       actions={actions}
     />
@@ -178,53 +180,54 @@ export function Dashboard() {
           <p className="dashboard-range">
             {dateLabel(data.from)} – {dateLabel(data.to)}
           </p>
-          <div className="dashboard-kpis">
-            {[
-              {
-                label: "Estimate Count",
-                value: String(data.counts.estimates),
-                href: "/estimates/",
-              },
-              {
-                label: "Invoice Count",
-                value: String(data.counts.invoices),
-                href: "/invoice-list/",
-              },
-              {
-                label: "Invoiced Amounts",
-                value: money(data.counts.invoiced),
-                detail: `${t("Paid amount")} ${money(data.counts.paid)}`,
-                href: "/reports/",
-              },
-              {
-                label: "Clients",
-                value: String(data.counts.customers),
-                detail: t("{existing} existing · {count} new", {
-                  existing: data.counts.customers - data.counts.newCustomers,
-                  count: data.counts.newCustomers,
-                }),
-                href: "/customers/",
-              },
-              {
-                label: "Vehicles",
-                value: String(data.counts.vehicles),
-                detail: t("{existing} existing · {count} new", {
-                  existing: data.counts.vehicles - data.counts.newVehicles,
-                  count: data.counts.newVehicles,
-                }),
-                href: "/vehicles/",
-              },
-            ].map((metric) => (
-              <Link
-                className="dashboard-kpi"
-                href={metric.href}
-                key={metric.label}
-              >
-                <span>{t(metric.label)}</span>
-                <strong>{metric.value}</strong>
-                {metric.detail && <small>{metric.detail}</small>}
-              </Link>
-            ))}
+          <div className="dashboard-monthly-widgets">
+            <DashboardWidget title="Estimate Count" link="/estimates/">
+              <DashboardMonthlyChart
+                title="Estimate Count"
+                months={data.monthly}
+                primary={{ key: "estimates", label: "Estimates" }}
+              />
+            </DashboardWidget>
+            <DashboardWidget title="Invoice Count" link="/invoice-list/">
+              <DashboardMonthlyChart
+                title="Invoice Count"
+                months={data.monthly}
+                primary={{ key: "invoices", label: "Invoices" }}
+              />
+            </DashboardWidget>
+            <DashboardWidget title="Invoiced Amounts" link="/reports/">
+              <DashboardMonthlyChart
+                title="Invoiced Amounts"
+                months={data.monthly}
+                primary={{ key: "total", label: "Total" }}
+                secondary={{ key: "paid", label: "Paid amount" }}
+                currency
+              />
+            </DashboardWidget>
+            <DashboardWidget title="Clients" link="/customers/">
+              <DashboardMonthlyChart
+                title="Clients"
+                months={data.monthly}
+                primary={{
+                  key: "existingCustomers",
+                  label: "Existing clients",
+                }}
+                secondary={{ key: "newCustomers", label: "New clients" }}
+                stacked
+              />
+            </DashboardWidget>
+            <DashboardWidget title="Vehicles" link="/vehicles/">
+              <DashboardMonthlyChart
+                title="Vehicles"
+                months={data.monthly}
+                primary={{
+                  key: "existingVehicles",
+                  label: "Existing vehicles",
+                }}
+                secondary={{ key: "newVehicles", label: "New vehicles" }}
+                stacked
+              />
+            </DashboardWidget>
           </div>
           <DashboardWidget title="Amounts per Status" link="/work-orders/">
             <div className="dashboard-statuses">
@@ -267,7 +270,27 @@ export function Dashboard() {
                 filter={periodFilter(key)}
                 link={key === "profit" ? "/reports/" : "/accounting/"}
               >
-                <strong className="dashboard-amount">{money(data[key])}</strong>
+                {key === "profit" ? (
+                  <dl className="dashboard-profit-breakdown">
+                    {(
+                      [
+                        ["parts", "Parts profit"],
+                        ["labor", "Labor profit"],
+                        ["discounts", "Discounts"],
+                        ["net", "Net profit"],
+                      ] as const
+                    ).map(([field, label]) => (
+                      <div key={field}>
+                        <dt>{t(label)}</dt>
+                        <dd>{money(data.profitBreakdown[field])}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <strong className="dashboard-amount">
+                    {money(data[key])}
+                  </strong>
+                )}
               </DashboardWidget>
             ))}
             <DashboardWidget

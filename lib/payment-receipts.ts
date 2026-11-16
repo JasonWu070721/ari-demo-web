@@ -5,6 +5,15 @@ import type { ExportReport } from "./report-export";
 
 export interface PaymentReceipt {
   id: string;
+  version?: number;
+  revisions?: {
+    version: number;
+    correctedAt: string;
+    reason: string;
+    requestId: string;
+    createdAt: string;
+    entries: PaymentReceipt["entries"];
+  }[];
   number: string;
   transactionId: string;
   createdAt: string;
@@ -29,6 +38,9 @@ export interface PaymentReceipt {
     chargedAmount: number;
     processingFee: number;
     notes: string;
+    checkNumber?: string;
+    cardLast4?: string;
+    cardBrand?: string;
   }[];
 }
 export function ensurePaymentReceipts(db: Database) {
@@ -59,6 +71,8 @@ export function ensurePaymentReceipts(db: Database) {
       ) + 1;
     const receipt: PaymentReceipt = {
       id: `receipt-${crypto.randomUUID()}`,
+      version: 1,
+      revisions: [],
       number: `${prefix}${String(sequence).padStart(5, "0")}`,
       transactionId: first.transactionId || first.id,
       createdAt: first.createdAt,
@@ -94,11 +108,62 @@ export function ensurePaymentReceipts(db: Database) {
           chargedAmount: payment.chargedAmount ?? payment.amount,
           processingFee: payment.processingFee || 0,
           notes: payment.notes || "",
+          checkNumber: payment.checkNumber,
+          cardLast4: payment.cardLast4,
+          cardBrand: payment.cardBrand,
         };
       }),
     };
     receipts.push(receipt);
     for (const payment of payments) payment.receiptId = receipt.id;
+  }
+}
+export function revisePaymentReceipts(
+  db: Database,
+  paymentIds: string[],
+  reason: string,
+  requestId: string,
+) {
+  ensurePaymentReceipts(db);
+  for (const receipt of db.replica.paymentReceipts || []) {
+    if (
+      !receipt.entries.some((entry) => paymentIds.includes(entry.paymentId)) ||
+      receipt.revisions?.some((revision) => revision.requestId === requestId)
+    )
+      continue;
+    receipt.revisions ??= [];
+    receipt.revisions.push({
+      version: receipt.version || 1,
+      correctedAt: new Date().toISOString(),
+      reason,
+      requestId,
+      createdAt: receipt.createdAt,
+      entries: structuredClone(receipt.entries),
+    });
+    receipt.version = (receipt.version || 1) + 1;
+    receipt.entries = receipt.entries.map((entry) => {
+      const payment = db.payments.find((row) => row.id === entry.paymentId);
+      return payment
+        ? {
+            ...entry,
+            amount: payment.amount,
+            method: payment.method,
+            chargedAmount: payment.chargedAmount ?? payment.amount,
+            processingFee: payment.processingFee || 0,
+            notes: payment.notes || "",
+            checkNumber: payment.checkNumber,
+            cardLast4: payment.cardLast4,
+            cardBrand: payment.cardBrand,
+          }
+        : entry;
+    });
+    const dates = receipt.entries
+      .map(
+        (entry) =>
+          db.payments.find((row) => row.id === entry.paymentId)?.createdAt,
+      )
+      .filter((date): date is string => Boolean(date));
+    if (dates.length && new Set(dates).size === 1) receipt.createdAt = dates[0];
   }
 }
 export function findPaymentReceipt(db: Database, id: string) {
@@ -183,7 +248,7 @@ export function receiptPdfData(db: Database, id: string): ExportReport {
   const context = receiptContext(db, id);
   return {
     title: `付款收據 ${receipt.number}`,
-    subtitle: `${receipt.createdAt} · ${receipt.customer.name} · ${receipt.currency}\n${receipt.shop.address} · ${receipt.shop.phone}\n原付款 ${context.values["receipt.Amount"]} · 目前實收 ${context.values["receipt.NetAmount"]} · 已退款 ${context.values["receipt.RefundedAmount"]}\n交易編號 ${receipt.transactionId}`,
+    subtitle: `${receipt.createdAt} · ${receipt.customer.name} · ${receipt.currency} · 修訂 ${receipt.version || 1}\n${receipt.shop.address} · ${receipt.shop.phone}\n原付款 ${context.values["receipt.Amount"]} · 目前實收 ${context.values["receipt.NetAmount"]} · 已退款 ${context.values["receipt.RefundedAmount"]}\n交易編號 ${receipt.transactionId}`,
     shop: receipt.shop.name,
     fields: [
       { key: "allocation.Invoice", label: "帳單編號" },

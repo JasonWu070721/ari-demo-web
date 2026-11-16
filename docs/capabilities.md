@@ -9,12 +9,12 @@
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
 | SYS-01 | SaaS shell、首頁分類、捷徑、快速筆記 | 可操作 | `/`、`/shortcuts/`，保存排序與偏好 | [首頁與報表](features/dashboard-reports.md) |
-| SYS-02 | 搜尋與列表工具 | 可操作 | 全域搜尋、欄位、排序、雙條件篩選、日期、分頁、CSV、清單檢視 | [設定與共用工具](features/settings-templates.md) |
+| SYS-02 | 搜尋與列表工具 | 可操作 | 全域搜尋、欄位、排序、雙條件篩選、日期、分頁、CSV／Excel、清單檢視及客戶／付款 QuickBooks | [設定與共用工具](features/settings-templates.md) |
 | SYS-03 | 繁中／英文介面 | 可操作 | 頂部語言選單與設定，首次繁中、跨頁保存 | [啟動](getting-started.md) |
 | SYS-04 | 示範登入與角色 | 可操作 | PIN、使用者啟停、權限矩陣、session 管理 | [設定](features/settings-templates.md) |
 | SYS-05 | 持久假資料與分頁同步 | 可操作 | MSW、IndexedDB、舊資料遷移與重設 | [架構](architecture.md)、[資料](data-model.md) |
-| CRM-01 | 客戶資料管理 | 可操作 | `/customers/`，聯絡／帳務／稅務／折扣／工資／車隊欄位 | [CRM](features/customer-vehicle.md) |
-| CRM-02 | 客戶詳情中心 | 可操作 | 車輛、工單、帳單、提醒、對話、關聯新增與列操作 | [CRM](features/customer-vehicle.md) |
+| CRM-01 | 客戶資料管理 | 可操作 | `/customers/`，多 email、座標與資料擷取助手、帳務／稅務／折扣／工資／車隊欄位 | [CRM](features/customer-vehicle.md) |
+| CRM-02 | 客戶詳情中心 | 可操作 | 客戶四分頁、11 欄帳單表、提醒、對話、關聯新增與列操作 | [CRM](features/customer-vehicle.md) |
 | CRM-03 | 客戶抵用金 | 可操作 | 調整台帳、餘額驗證、抵扣付款、退款及回收還原 | [CRM](features/customer-vehicle.md) |
 | CRM-04 | 車輛管理與詳情 | 可操作 | `/vehicles/`，里程單位、歷史維修、延後維修備註及標籤 | [CRM](features/customer-vehicle.md) |
 | CRM-05 | 車輛報告 | 可操作 | NHTSA、維修履歷與診斷示範報告，保留選取車輛 | [CRM](features/customer-vehicle.md) |
@@ -40,7 +40,7 @@
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
 | INV-01 | 零件四分頁 | 可操作 | `/inventory/`，My Inventory／Used／Default／Imported、預設新增與匯入編輯 | [庫存](features/inventory-procurement.md) |
-| INV-02 | 輪胎、工資、套裝及資產 | 部分對齊 | 各分類 CRUD、庫存／工資／套裝可帶入文件，深層編輯欄位仍待原站對齊 | [庫存](features/inventory-procurement.md) |
+| INV-02 | 輪胎、工資、套裝及資產 | 可操作 | My／Default Services 匯入、套裝逐列工料與價格、各分類管理及帶入文件 | [庫存](features/inventory-procurement.md) |
 | INV-03 | 庫存調整 | 可操作 | 庫存量、最低量、分類、倉位、SKU 檢查與成本事件 | [庫存](features/inventory-procurement.md) |
 | INV-04 | 供應商 | 可操作 | `/vendors/`，聯絡資料、付款條件與交易紀錄 | [庫存](features/inventory-procurement.md) |
 | INV-05 | 供應商零件採購 | 可操作 | 工單採購搜尋、購物車、報價與下單紀錄 | [庫存](features/inventory-procurement.md) |
@@ -49,7 +49,7 @@
 | PAY-02 | 帳單狀態與版本 | 可操作 | 手動完整狀態、金流保留手動狀態、版本與歷史連動 | [付款](features/payments-accounting.md) |
 | PAY-03 | Pending、訂金與費用 | 可操作 | 待收款確認、訂金請求、線上與 POS 手續費、抵用金 | [付款](features/payments-accounting.md) |
 | PAY-04 | 退款、作廢與回收還原 | 可操作 | 部分／全額退款、作廢、淨實收與有效收款日期回算 | [付款](features/payments-accounting.md) |
-| PAY-05 | 付款收據 | 可操作 | 成功收款、付款紀錄、帳單付款列可開啟，快照、分攤、列印、PDF | [付款](features/payments-accounting.md) |
+| PAY-05 | 付款收據 | 可操作 | 成功收款、付款編輯與更正歷史、快照、分攤、列印、PDF | [付款](features/payments-accounting.md) |
 | PAY-06 | 維修分期 | 可操作 | `/financing/`，商家設定、預審、申請、審核、入帳及取消 | [付款](features/payments-accounting.md) |
 | ACC-01 | 會計單據 | 可操作 | `/accounting/`，費用、採購、採購單、收入、附件與付款狀態 | [付款與會計](features/payments-accounting.md) |
 | ACC-02 | 應收／應付聯動 | 可操作 | 發票收款、採購／費用付款後更新報表與交易明細 | [報表](features/dashboard-reports.md) |
@@ -76,7 +76,7 @@
 | TEAM-03 | 分配工時與差異 | 可操作 | 發票工資列指派、實際工時比對、報表鑽取與編輯連動 | [團隊](features/engagement-team-diagnostics.md) |
 | DIA-01 | 診斷報告 | 可操作 | `/diagnose/`，CarMD 示範各節、選取內容與文件／草稿銜接 | [診斷](features/engagement-team-diagnostics.md) |
 | DIA-02 | OBD 示範 | 可操作 | `/obd-scanner/`，裝置、即時 PID、故障碼清除、紀錄與帶回 | [診斷](features/engagement-team-diagnostics.md) |
-| DIA-03 | 工時指南 | 部分對齊 | `/labor-guides/`，查詢、服務選取與帶回，My／Default Services 仍待細化 | [診斷](features/engagement-team-diagnostics.md) |
+| DIA-03 | 工時指南 | 可操作 | `/labor-guides/`，查詢、Parts 選取／完整重設、ProDemand 連線及帶回 | [診斷](features/engagement-team-diagnostics.md) |
 
 ## 設定、模板與分析
 
@@ -84,13 +84,13 @@
 | --- | --- | --- | --- | --- |
 | SET-01 | 店家與業務規則 | 可操作 | 店家、工資、零件加價、稅額、付款條件、折扣、揭露欄位、文件顯示 | [設定](features/settings-templates.md) |
 | SET-02 | 整合與付款設定 | 部分對齊 | 供應商、郵件、POS、付款服務連接與測試，部分原站區域欄位待對齊 | [設定](features/settings-templates.md) |
-| SET-03 | CSV 匯入與回收桶 | 部分對齊 | 匯入預覽、欄位對應、錯誤與重複處理、還原及永久刪除 | [設定](features/settings-templates.md) |
+| SET-03 | CSV 匯入與回收桶 | 可操作 | 兩種零件 CSV、繁中範例與 500 筆限制、7 天到期、還原及清空 | [設定](features/settings-templates.md) |
 | TPL-01 | 文件模板富文字與 HTML | 可操作 | 設定 → 自訂模板，Tiptap、字型色彩、表格、圖片、佔位符 | [模板](features/settings-templates.md) |
 | TPL-02 | 模板版型、歷史與衝突 | 可操作 | 九款版型、版本儲存／還原、匯入匯出、過期版本提示 | [模板](features/settings-templates.md) |
 | TPL-03 | 模板運算式與重複列 | 可操作 | 運算、條件、格式化、受限方法及零件／工資／收據列展開 | [模板](features/settings-templates.md) |
 | TPL-04 | 郵件視覺設計器 | 可操作 | 八類事件、九類區塊、巢狀欄位、排序、複製刪除、桌面手機預覽 | [模板](features/settings-templates.md) |
 | TPL-05 | AI／圖片參考模板 | 可操作 | MSW 工作佇列產生可編輯示範內容 | [模板](features/settings-templates.md) |
-| REP-01 | Dashboard | 可操作 | `/dashboard/`，圖表、widget、日期、配置與明細導向 | [分析](features/dashboard-reports.md) |
+| REP-01 | Dashboard | 可操作 | `/dashboard/`，3／6／12 月圖表、利潤分項、widget、日期、配置與明細導向 | [分析](features/dashboard-reports.md) |
 | REP-02 | 財務與營運報表 | 可操作 | `/reports/`，13 個分類、17 類明細計算、現金／權責、稅額與工時 | [分析](features/dashboard-reports.md) |
 | REP-03 | 列印與匯出 | 可操作 | 報表列印、CSV／Excel／PDF，繁中字型及多頁表格 | [分析](features/dashboard-reports.md) |
 | REP-04 | 資料匯出 | 可操作 | 八種資料來源，完整記錄欄位與里程單位 | [分析](features/dashboard-reports.md) |

@@ -61,3 +61,11 @@ PDF 使用 `pdf-lib`、fontkit 與本機 Noto Sans TC，採完整字型嵌入，
 ## 驗收方式
 
 建立或編輯文件、登記部分收款、退款、驗收採購及修改工時後，分別檢查相關 KPI 與報表。使用 Invoice Date 與 Created Date 的不同日期確認區間差異，再測現金／權責與明細鑽取。列印應實際檢查內容與 PDF 畫面，並確認繁中、帳單編號及車牌能顯示與擷取。
+
+## 月圖表、利潤與匯出權限
+
+Dashboard 的 3／6／12 個月視窗提供每月 Estimate／Invoice 數量、帳單總額／已付、既有／新增客戶，以及既有／新增車輛圖表。View monthly data 展開對應表格。Profit 顯示 Parts、Labor、Discounts、Net profit，淨利採共用報表計算。
+
+報表 UI 與 API 共用 `reportDateBases`，包含 Created Date、Updated Date、Invoice Date、Paid Date。報表及 Dashboard 的 CSV／Excel／PDF 匯出使用 `Reports.Create`，`Reports.View` 控制檢視。舊 Reports.Export 由遷移及權限相容處理。共用列表的 CSV／Excel 匯出使用目前分頁、排序、篩選及可見欄位。
+
+圖表與計算入口為 [dashboard-monthly-chart.tsx](../../components/dashboard-monthly-chart.tsx)、[dashboard.ts](../../lib/dashboard.ts) 及 [reporting.ts](../../lib/reporting.ts)。

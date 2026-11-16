@@ -4,7 +4,7 @@
 
 ## 庫存分類與零件四分頁
 
-`/inventory/` 提供零件、輪胎、工資服務、套裝工項與營業資產。通用列表支援欄位、篩選、排序、搜尋及 CSV。
+`/inventory/` 提供零件、輪胎、工資服務、套裝工項與營業資產。通用列表支援欄位、篩選、排序、搜尋及 CSV／Excel。
 
 | 零件分頁 | 資料與操作 |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 零件欄位包含 SKU、條碼、分類、描述、數量、單位、最低量、成本、售價、供應商、倉位與適用車輛。SKU 重複、無效數值及負庫存會由 handler 驗證。
 
-工資服務保存服務名稱、工時與費率／固定價。套裝保存零件、服務及總價，可帶入文件並分攤售價。輪胎與資產提供對應欄位及管理列表。My／Default Services 與原站套裝深層編輯介面的剩餘差異見 [已知缺口](../known-gaps.md)。
+工資服務保存服務名稱、工時與費率／固定價。套裝保存零件、服務及總價，可帶入文件並分攤售價。輪胎與資產提供對應欄位及管理列表。My Services／Default Services 與套裝明細編輯由專用介面管理。
 
 ## 供應商與模擬採購
 
@@ -48,3 +48,11 @@
 文件加入庫存零件會保存 partId、成本、售價與稅別。使用量及工料利潤報表由文件明細產生，庫存估值採現有數量及成本。採購付款、應付餘額及支出由會計紀錄提供。
 
 比較另一專案時，可使用同一採購測試序列，檢查開始驗收、少收／改價、完成、重試、修改、刪除及還原後的庫存數量、成本、付款與報表。
+
+## 工資服務與套裝編輯
+
+工資分成 My Services 與 Default Services，預設繁中目錄可多選匯入。已匯入項目顯示 Already added，重試沿用匯入請求 ID。工資可編輯代碼、說明、工時、時薪、固定價及 Hourly／Fixed 計價方式。
+
+Canned Jobs 提供搜尋、卡片、複製、刪除與專用編輯器。每個 Part／Labor 列可指定目錄項目、說明、數量／工時、單價／時薪及成本，顯示逐列總額。Calculated 依列重算，Fixed 可手動指定套裝價格，Update Total 將列小計套回價格。加入文件時依各列原價比例分攤套裝價格，保留成本與稅額。
+
+程式入口為 [inventory-labor.tsx](../../components/inventory-labor.tsx)、[canned-jobs.tsx](../../components/canned-jobs.tsx)、[canned-jobs.ts](../../lib/canned-jobs.ts) 與 [inventory-handlers.ts](../../mocks/inventory-handlers.ts)。

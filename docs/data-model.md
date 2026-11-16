@@ -4,7 +4,7 @@
 
 ## 儲存與版本
 
-核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 10。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
+核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 11。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
 
 | 位置 | 名稱與用途 |
 | --- | --- |
@@ -23,12 +23,12 @@
 
 | 實體 | 核心關聯與欄位 | 相關能力 |
 | --- | --- | --- |
-| Customer | 姓名聯絡、帳單地址、車隊、稅務、折扣、工資、加價、付款條件、credit | CRM-01～03 |
+| Customer | 姓名、逗號分隔多 email、地址與 latitude／longitude、車隊、稅務、折扣、工資、加價、付款條件、credit | CRM-01～03 |
 | Vehicle | customerId、車牌、VIN、規格、mileage、odoUnit、deferredNotes | CRM-04～05 |
 | WorkOrder | number、customerId、vehicleId、items、status、技師、優先度、日期、版本 | DOC-01～02 |
 | Invoice | kind `Invoice`／`Estimate`、number、total、paid、status、dueAt、version | DOC-03、PAY-02 |
 | LineItem | type `Part`／`Labor`、quantity、price、cost、partId、taxRate、declined | DOC-04～06 |
-| Payment | invoiceId、amount、method、status、createdAt、requestId、transactionId、receiptId、退款與費用 | PAY-01～05 |
+| Payment | invoiceId、amount、method、status、createdAt、requestId、transactionId、receiptId、退款、費用政策 feePolicy、checkNumber、cardLast4／cardBrand、version | PAY-01～05 |
 | Appointment | 客戶／車輛、日期時間、duration、技師、服務、狀態、關聯文件 | SCH-01～04 |
 | Part | SKU、名稱、類別、數量、最低量、售價、成本、供應商與倉位 | INV-01～06 |
 
@@ -82,3 +82,15 @@
 已知預設模板的舊版 HTML 會升級文件日期與 PO 佔位符，對應的預設文件模板快照一併升級。自訂 HTML 由使用者保存的內容決定。付款收據預設模板在缺少時補入。
 
 遷移函式亦保留先前版本的人員、庫存、預約、工時、通知、診斷、里程及草稿升級。完整條件與歷史版本處理以 `migrate` 函式為準，升級應搭配既有資料情境驗證。
+
+## Schema 11 與新增快照
+
+服務提醒補齊 `serviceDate`、`serviceOdometer`、`recurrenceMonths`、`recurrenceOdo`、`unit`、`notificationDays` 與 `version`。舊 Months／Days／Weeks／Years 資料的日期及週期依既有值保留，里程單位依車輛正規化，舊提醒的零到期里程按當前里程及週期補入。新建及編輯的工單提醒、獨立提醒與診斷轉提醒共用正規化規則。
+
+舊 `Reports.Export` 權限升級為 `Reports.View` 及 `Reports.Create`。付款補入版本，新增交易保存建立時的 `feePolicy`，付款更正依該政策重算分攤手續費，舊交易依既有費用保存歷史。
+
+套裝 `items` 以 JSON 字串保存明細，每列包含 `type`、`referenceId`、`name`、`description`、`quantity`、`price`、`cost`。`priceMode` 為 Calculated／Fixed，`partIds`／`serviceIds` 同步保留，舊套裝仍可從參照清單展開。服務 `pricingMode` 為 Hourly／Fixed，無值的舊服務沿用店家計價設定。
+
+檢查模板保存 `appearance` JSON，包含字型、字級、兩個色彩、logo／banner 及聲明覆寫。檢查單保存生效時的 `appearanceSnapshot` 與 `templateVersion`。付款收據的 `revisions` 保存更正前版本、分攤與原因，當前分攤反映更正值，開立時店家及客戶資訊仍可追溯。
+
+回收桶到期日由 `deletedAt + 7 days` 計算，讀取及保存時清理到期記錄。[trash.ts](../lib/trash.ts) 為 UI 與 mock 共用的期限規則。

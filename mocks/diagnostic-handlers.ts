@@ -1,3 +1,4 @@
+import { workflow } from "@/lib/workflow";
 import { vehicleOdometerUnit } from "@/lib/odometer";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
@@ -90,6 +91,7 @@ export const diagnosticHandlers = [
   http.post(`${base}/carmd/report`, async ({ request }) => {
     const body = (await request.json()) as {
       vehicleId: string;
+      vin?: string;
       section: CarmdSection;
       refresh: boolean;
       requestId: string;
@@ -98,7 +100,15 @@ export const diagnosticHandlers = [
     const vehicle = db.vehicles.find((row) => row.id === body.vehicleId);
     if (!vehicle || !carmdSections.includes(body.section) || !body.requestId)
       return fail("Choose an existing vehicle and report.");
-    const key = `carmd.${body.vehicleId}.${body.section}.${vehicleOdometerUnit(db, vehicle)}.${vehicle.mileage}`;
+    const vin =
+      body.section === "VIN information"
+        ? String(body.vin || vehicle.vin)
+            .trim()
+            .toUpperCase()
+        : vehicle.vin;
+    if (!/^[A-Z0-9]{17}$/.test(vin))
+      return fail("Enter a valid 17-character VIN.");
+    const key = `carmd.${body.vehicleId}.${body.section}.${vehicleOdometerUnit(db, vehicle)}.${vehicle.mileage}.${vin}`;
     const previous = db.replica.preferences[key];
     if (previous && !body.refresh)
       return HttpResponse.json({
@@ -116,7 +126,7 @@ export const diagnosticHandlers = [
         "No diagnostic credits remain. Add mock credits to continue.",
       );
     const report: VehicleReport = sampleVehicleReport(
-      vehicle,
+      { ...vehicle, vin },
       body.section,
       db.today,
       vehicleOdometerUnit(db, vehicle),
@@ -199,6 +209,11 @@ export const diagnosticHandlers = [
       new URL(request.url).searchParams.get("source") || "ARI Labor Guides";
     if (!["ARI Labor Guides", "ProDemand", "Expert Support"].includes(source))
       return fail("Choose valid options.");
+    if (
+      source === "ProDemand" &&
+      !getDatabase().replica.preferences["integration.ProDemand"]
+    )
+      return fail("Connect the mock ProDemand account first.", 409);
     return HttpResponse.json(laborCatalog(source));
   }),
   http.post(`${base}/labor-guides/transfer`, async ({ request }) => {
@@ -216,6 +231,11 @@ export const diagnosticHandlers = [
     const source = body.source || "ARI Labor Guides";
     if (!["ARI Labor Guides", "ProDemand", "Expert Support"].includes(source))
       return fail("Choose valid options.");
+    if (
+      source === "ProDemand" &&
+      !db.replica.preferences["integration.ProDemand"]
+    )
+      return fail("Connect the mock ProDemand account first.", 409);
     const guide = laborCatalog(source).find((row) => row.id === body.serviceId);
     if (
       !vehicle ||
@@ -294,10 +314,15 @@ export const diagnosticHandlers = [
     else
       db.workOrders.unshift({
         ...base,
-        status: "Scheduled",
+        status:
+          workflow(db).columns.find((column) => column.id === "created")
+            ?.status ||
+          workflow(db).columns[0]?.status ||
+          "Scheduled",
         technician: "",
         priority: "Normal",
       } as WorkOrder);
+    if (body.target === "Job Card") workflow(db).order.unshift(base.id);
     const result = { id: base.id, target: body.target };
     db.replica.preferences[`laborTransfer.${body.requestId}`] =
       JSON.stringify(result);

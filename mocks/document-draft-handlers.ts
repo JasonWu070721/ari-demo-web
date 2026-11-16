@@ -19,6 +19,7 @@ import {
 import {
   defaultItemTax,
   defaultLaborPrice,
+  laborServicePricing,
   markedPartPrice,
 } from "@/lib/business-rules";
 import { laborCatalog } from "./diagnostic-handlers";
@@ -341,15 +342,7 @@ export const documentDraftHandlers = [
           id: crypto.randomUUID(),
           name: String(service.name),
           type: "Labor",
-          quantity: db.replica.preferences.laborRateFixed
-            ? 1
-            : Number(service.duration) || 1,
-          price: db.replica.preferences.laborRateFixed
-            ? Number(service.price) || defaultLaborPrice(db, vehicle.customerId)
-            : Number(service.rate) || defaultLaborPrice(db, vehicle.customerId),
-          cost:
-            defaultLaborPrice(db, vehicle.customerId) *
-            (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
+          ...laborServicePricing(db, service, vehicle.customerId),
           taxRate: defaultItemTax(db, "Labor", vehicle.customerId),
         });
       }
@@ -360,6 +353,11 @@ export const documentDraftHandlers = [
       const source = body.source || "ARI Labor Guides";
       if (!["ARI Labor Guides", "ProDemand", "Expert Support"].includes(source))
         return fail("Choose valid options.");
+      if (
+        source === "ProDemand" &&
+        !db.replica.preferences["integration.ProDemand"]
+      )
+        return fail("Connect the mock ProDemand account first.", 409);
       const guide = laborCatalog(source).find((row) => row.id === body.guideId);
       if (
         !guide ||

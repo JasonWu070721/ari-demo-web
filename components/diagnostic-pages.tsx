@@ -39,6 +39,7 @@ function LaborGuidesContent() {
     flow.vehicleId || db.vehicles[0]?.id || "",
   );
   const [selected, setSelected] = useState<string[]>([]);
+  const [resetRevision, setResetRevision] = useState(0);
   const [tab, setTab] = useState(
     flow.section === "ProDemand" ? "Parts" : flow.section || "Services",
   );
@@ -56,6 +57,8 @@ function LaborGuidesContent() {
             setSelected([]);
             setQuery("");
             setAnswer("");
+            setError("");
+            setResetRevision((revision) => revision + 1);
           }}
         >
           {t("Reset / Clear")}
@@ -97,7 +100,13 @@ function LaborGuidesContent() {
           <select
             value={vehicleId}
             disabled={Boolean(flow.draftId)}
-            onChange={(e) => setVehicleId(e.target.value)}
+            onChange={(event) => {
+              setVehicleId(event.target.value);
+              setSelected([]);
+              setAnswer("");
+              setError("");
+              setResetRevision((revision) => revision + 1);
+            }}
           >
             {db.vehicles.map((v) => (
               <option key={v.id} value={v.id}>
@@ -157,7 +166,11 @@ function LaborGuidesContent() {
           ))}
         </div>
       ) : tab === "Parts" ? (
-        <LaborDetails key="parts" vehicleId={vehicleId} tab={tab} />
+        <LaborDetails
+          key={`${vehicleId}-${resetRevision}-parts`}
+          vehicleId={vehicleId}
+          tab={tab}
+        />
       ) : tab === "AI Electrical Assistant" ? (
         <section className="panel assistant-panel">
           <form
@@ -204,7 +217,11 @@ function LaborGuidesContent() {
           )}
         </section>
       ) : (
-        <LaborDetails vehicleId={vehicleId} tab={tab} />
+        <LaborDetails
+          key={`${vehicleId}-${resetRevision}-${tab}`}
+          vehicleId={vehicleId}
+          tab={tab}
+        />
       )}
     </div>
   );

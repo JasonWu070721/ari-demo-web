@@ -1,3 +1,4 @@
+import type { DemoRecord } from "./replica";
 import type { Database } from "./types";
 
 export const paymentTerms = [
@@ -224,6 +225,27 @@ export function defaultLaborPrice(db: Database, customerId: string) {
     )?.rate ||
     db.settings.laborRate
   );
+}
+
+export function laborServicePricing(
+  db: Database,
+  service: DemoRecord,
+  customerId: string,
+) {
+  const fixed = service.pricingMode
+    ? service.pricingMode === "Fixed"
+    : db.replica.preferences.laborRateFixed === true;
+  return {
+    quantity: fixed ? 1 : Number(service.duration) || 1,
+    price: Number(
+      (fixed ? service.price : service.rate) ??
+        defaultLaborPrice(db, customerId),
+    ),
+    cost:
+      defaultLaborPrice(db, customerId) *
+      (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
+    unit: fixed ? "次" : "小時",
+  };
 }
 
 export function defaultItemTax(

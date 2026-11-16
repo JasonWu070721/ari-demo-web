@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { hasAccess } from "@/lib/session";
 import { useSession } from "./session-provider";
 import { Eye, Mail, Printer } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import type { Invoice, WorkOrder, Database } from "@/lib/types";
 import { asTemplate, type RenderTarget } from "@/lib/templates";
 import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
@@ -34,6 +35,9 @@ export function DocumentOutput({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const assignmentVersion = useRef(document?.version || 1);
+  const assignmentRequest = useRef("");
   const type =
     target.formType ||
     (document && "kind" in document ? document.kind : "Job Card");
@@ -51,7 +55,18 @@ export function DocumentOutput({
       : "";
   return (
     <>
-      <button type="button" className="button" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="button"
+        onClick={() => {
+          assignmentVersion.current = document?.version || 1;
+          assignmentRequest.current = "";
+          setTemplate(document?.templateId || "");
+          setError("");
+          setConflict(false);
+          setOpen(true);
+        }}
+      >
         <Printer size={15} />
         {t(label)}
       </button>
@@ -91,6 +106,7 @@ export function DocumentOutput({
                   value={chosen}
                   onChange={(event) => {
                     setTemplate(event.target.value);
+                    assignmentRequest.current = "";
                     setSent(false);
                   }}
                 >
@@ -161,37 +177,87 @@ export function DocumentOutput({
             )}
           </div>
           <div className="dialog-footer">
-            {document && channel === "Document" && (
+            {conflict && (
               <button
                 type="button"
                 className="button"
-                disabled={busy || document.templateId === chosen}
+                disabled={busy}
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    await api(
-                      `/templates/assignment/${target.kind}/${target.id}`,
-                      {
-                        method: "PATCH",
-                        body: JSON.stringify({ templateId: chosen }),
-                      },
-                    );
-                    await reload();
-                    notify("Document template updated.");
-                  } catch (e) {
-                    setError(
-                      e instanceof Error
-                        ? e.message
-                        : "Could not save changes.",
-                    );
+                    const latest = (await reload()) as Database | undefined;
+                    const record =
+                      target.kind === "Invoice"
+                        ? latest?.invoices.find((row) => row.id === target.id)
+                        : latest?.workOrders.find(
+                            (row) => row.id === target.id,
+                          );
+                    if (!record) throw new Error("Record not found.");
+                    assignmentVersion.current = record.version || 1;
+                    assignmentRequest.current = "";
+                    setConflict(false);
+                    setError("");
+                  } catch (error) {
+                    setError((error as Error).message);
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                {t("Use this template")}
+                {t("Refresh document version")}
               </button>
             )}
+            {document &&
+              channel === "Document" &&
+              hasAccess(
+                session,
+                target.kind === "WorkOrder"
+                  ? "Work orders"
+                  : "kind" in document && document.kind === "Estimate"
+                    ? "Estimates"
+                    : "Invoices",
+                "Edit",
+              ) && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy || conflict || document.templateId === chosen}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError("");
+                    assignmentRequest.current ||= crypto.randomUUID();
+                    try {
+                      const saved = await api<Invoice | WorkOrder>(
+                        `/templates/assignment/${target.kind}/${target.id}`,
+                        {
+                          method: "PATCH",
+                          body: JSON.stringify({
+                            templateId: chosen,
+                            expectedVersion: assignmentVersion.current,
+                            requestId: assignmentRequest.current,
+                          }),
+                        },
+                      );
+                      assignmentVersion.current = saved.version || 1;
+                      await reload();
+                      assignmentRequest.current = "";
+                      notify("Document template updated.");
+                    } catch (e) {
+                      if (e instanceof ApiError && e.status === 409)
+                        setConflict(true);
+                      setError(
+                        e instanceof Error
+                          ? e.message
+                          : "Could not save changes.",
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  {t("Use this template")}
+                </button>
+              )}
             {target.kind === "Invoice" && (
               <button
                 type="button"

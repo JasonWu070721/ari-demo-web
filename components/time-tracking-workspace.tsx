@@ -7,7 +7,7 @@ import { Clock3, Play, Plus, Square, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { hasAccess } from "@/lib/session";
 import type { DemoRecord } from "@/lib/replica";
-import type { TimeActivity, TimeOverview } from "@/lib/time-tracking";
+import { timeActivityForEntry, type TimeActivity, type TimeOverview } from "@/lib/time-tracking";
 import { useI18n } from "./i18n-provider";
 import { useSession } from "./session-provider";
 import { useWorkspace } from "./workspace-provider";
@@ -59,11 +59,7 @@ function TimeSheet({
     notes: String(record?.notes || ""),
   });
   const [activityId, setActivityId] = useState(
-    activities.find(
-      (activity) =>
-        activity.laborItemId === record?.laborItemId &&
-        activity.workOrderId === record?.workOrderId,
-    )?.id || "",
+    timeActivityForEntry(activities, record)?.id || (record ? "historical" : ""),
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -143,6 +139,9 @@ function TimeSheet({
                 });
               }}
             >
+              {record && !timeActivityForEntry(activities, record) && (
+                <option value="historical">{String(record.activity || t("Custom activity"))}</option>
+              )}
               <option value="">{t("Custom activity")}</option>
               {activities.map((activity) => (
                 <option key={activity.id} value={activity.id}>

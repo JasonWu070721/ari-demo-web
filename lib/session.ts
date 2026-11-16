@@ -26,10 +26,19 @@ export function hasAccess(
     session.permissions.includes("Settings.Edit")
   )
     return true;
+  if (
+    session &&
+    module === "Reports" &&
+    session.permissions.includes("Reports.Export") &&
+    ["View", "Create", "Export"].includes(action)
+  )
+    return true;
+  const permissionAction =
+    module === "Reports" && action === "Export" ? "Create" : action;
   return Boolean(
     session &&
     (session.fullAccess ||
-      session.permissions.includes(`${module}.${action}`) ||
+      session.permissions.includes(`${module}.${permissionAction}`) ||
       session.permissions.includes(`${module}.Full`)),
   );
 }

@@ -12,6 +12,8 @@ import {
 import { addActivity } from "@/lib/activity";
 import { nextDocumentNumber } from "./replica-handlers";
 import { localDate } from "@/lib/format";
+import { workflow } from "@/lib/workflow";
+import { recordJobChange } from "@/lib/job-cards";
 
 const base = "*/api/v1/reminders";
 const fail = (message: string, status = 422) =>
@@ -21,13 +23,27 @@ export const reminderHandlers = [
     const db = getDatabase();
     const body = (await request.json()) as Record<string, unknown>;
     const existing = db.replica.records.reminders.find(
-      (row) => body.requestId && row.requestId === body.requestId,
+      (row) =>
+        body.requestId &&
+        (row.requestId === body.requestId ||
+          row.operationRequestId === body.requestId),
     );
     if (existing) return HttpResponse.json(existing);
     try {
       const row = normalizeReminder(db, body);
       row.requestId = String(body.requestId || crypto.randomUUID());
       db.replica.records.reminders.unshift(row);
+      const linkedOrder = db.workOrders.find(
+        (order) => order.id === row.workOrderId,
+      );
+      if (linkedOrder)
+        recordJobChange(
+          db,
+          linkedOrder,
+          "已建立服務提醒",
+          String(row.name),
+          requestActor()?.name,
+        );
       reconcileServiceNotifications(db, row);
       await captureNotificationTemplates(db);
       addActivity(db, {
@@ -92,7 +108,11 @@ export const reminderHandlers = [
         customerId: String(row.customerId),
         vehicleId: String(row.vehicleId),
         title: String(row.name),
-        status: "Pending" as const,
+        status:
+          workflow(db).columns.find((column) => column.id === "created")
+            ?.status ||
+          workflow(db).columns[0]?.status ||
+          "Scheduled",
         priority: "Normal" as const,
         technician: "",
         createdAt: localDate(),
@@ -102,7 +122,17 @@ export const reminderHandlers = [
         version: 1,
       };
       db.workOrders.unshift(order);
+      workflow(db).order.unshift(order.id);
       row.workOrderId = order.id;
+      row.version = Number(row.version || 1) + 1;
+      row.updatedAt = new Date().toISOString();
+      recordJobChange(
+        db,
+        order,
+        "已由服務提醒建立工單",
+        String(row.name),
+        requestActor()?.name,
+      );
       saveDatabase(db);
       return HttpResponse.json(order);
     }

@@ -1,3 +1,4 @@
+import { validEmailAddresses } from "./email-addresses";
 import type { Appointment, Database } from "./types";
 import type { DemoRecord } from "./replica";
 import { localDate, shiftDate } from "./format";
@@ -70,7 +71,7 @@ export function deliverNotification(
   row.version += 1;
   const valid =
     row.channel === "Email"
-      ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.recipient)
+      ? validEmailAddresses(row.recipient)
       : row.recipient.replace(/\D/g, "").length >= 8;
   row.error = !valid
     ? "The recipient is missing or invalid."

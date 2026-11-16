@@ -1,0 +1,93 @@
+export const replicationOperationsZhTW: Record<string, string> = {
+  "My Services": "我的工資服務",
+  "Default Services": "預設工資服務",
+  "Labor services": "工資服務",
+  "Pricing type": "計價方式",
+  Hourly: "按工時計價",
+  "Add to My Services": "加入我的服務",
+  "Already added": "已加入",
+  "Add selected services": "加入所選服務",
+  "Edit labor service": "編輯工資服務",
+  "New labor service": "新增工資服務",
+  "Labor service saved.": "工資服務已儲存。",
+  "Selected labor services added.": "所選工資服務已加入。",
+  "Choose default labor services to add.": "請選擇要加入的預設工資服務。",
+  "A labor service with this code already exists.": "此服務代碼已存在。",
+  "Choose a labor pricing type.": "請選擇工資計價方式。",
+  "This labor service changed. Reopen it before saving.":
+    "此工資服務已變更，請重新開啟後再儲存。",
+  "New canned job": "新增維修套裝",
+  "Edit canned job": "編輯維修套裝",
+  "Duplicate canned job": "複製維修套裝",
+  "Delete canned job": "刪除維修套裝",
+  "Search canned jobs": "搜尋維修套裝",
+  "Canned job saved.": "維修套裝已儲存。",
+  "Package items": "套裝項目數",
+  "Parts and labor": "零件與工資",
+  "Manual item": "手動項目",
+  "Unit cost": "單位成本",
+  "Items subtotal": "項目小計",
+  "Update Total": "重新計算總額",
+  "Calculated from line items": "依逐列項目計算",
+  "Fixed package total": "套裝固定總價",
+  "Move this canned job to the trash?": "要將此維修套裝移至回收桶嗎？",
+  "Add a package name and at least one line item.":
+    "請輸入套裝名稱，並新增至少一個項目。",
+  "Enter valid package quantities, hours, prices and costs.":
+    "請輸入有效的套裝數量、工時、單價與成本。",
+  "Package line identifiers must be unique.": "套裝項目識別碼不得重複。",
+  "This package changed. Reopen it before saving.":
+    "此維修套裝已變更，請重新開啟後再儲存。",
+  "Select invoices": "選擇帳單",
+  "Selected invoices": "已選帳單",
+  "Use selected invoices": "使用所選帳單",
+  "Invoice status": "帳單狀態",
+  "This invoice cannot receive a new payment.": "此帳單目前無法新增收款。",
+  "Choose invoices to allocate this payment.": "請選擇要分攤此筆付款的帳單。",
+  "Edit payment": "編輯付款",
+  "Payment updated.": "付款已更新。",
+  "Check number": "支票號碼",
+  "Card brand": "信用卡卡別",
+  "Card last four digits": "信用卡末四碼",
+  "Save and send mock SMS": "儲存並模擬傳送簡訊",
+  "Send mock SMS": "模擬傳送簡訊",
+  "Send to QuickBooks": "傳送至 QuickBooks",
+  "Check Transaction Status": "查詢交易狀態",
+  "Process Online": "處理線上付款",
+  "Payment saved.": "付款已儲存。",
+  "Payment saved and mock SMS saved.": "付款與示範簡訊已儲存。",
+  "Date, notes and reference details can be corrected for this closed payment.":
+    "此已結束付款可修正日期、備註與參考資料。",
+  "Enter a check number of up to 40 characters.":
+    "請輸入 40 個字元以內的支票號碼。",
+  "Enter the last four card digits.": "請輸入信用卡末四碼。",
+  "Choose a valid card brand.": "請選擇有效的信用卡卡別。",
+  "This payment changed. Reopen it before saving.":
+    "此付款已變更，請重新開啟後再儲存。",
+  "Enter a payment amount greater than zero and at least the refunded amount.":
+    "付款金額須大於零，且不得低於已退款金額。",
+  "Choose a valid payment method and date.": "請選擇有效的付款方式與日期。",
+  "Create consumer financing payments from an approved application.":
+    "請從已核准的分期申請建立分期付款。",
+  "Only date, notes and reference details can be edited for a closed or financed payment.":
+    "已結束或分期付款僅能修正日期、備註與參考資料。",
+  "Keep the original payment method after a refund.":
+    "退款後請保留原付款方式。",
+  "Keep the original terminal after a refund or closed payment.":
+    "退款或結束交易後請保留原刷卡機。",
+  "Choose an action and provide a request identifier.":
+    "請選擇操作並提供請求識別碼。",
+  "This mock action was already completed.": "此示範操作已完成。",
+  "Mock transaction status checked.": "已查詢示範交易狀態。",
+  "Connect QuickBooks in Settings before syncing.":
+    "請先至設定連結 QuickBooks，再同步資料。",
+  "Payment synced to mock QuickBooks.": "付款已同步至示範 QuickBooks。",
+  "Mock payment SMS saved.": "付款示範簡訊已儲存。",
+  "Choose a pending online payment to process.": "請選擇待處理的線上付款。",
+  "Connect the primary payment processor in Settings first.":
+    "請先至設定連結主要付款服務商。",
+  "Mock online payment processed.": "示範線上付款已處理。",
+  "Receipt revision": "收據版本",
+  "Correction history": "修正紀錄",
+  "Payment details corrected": "付款明細已修正",
+};

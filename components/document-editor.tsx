@@ -1,5 +1,13 @@
 "use client";
 import { DocumentRecovery } from "./document-recovery";
+import { DocumentCatalogDialog } from "./document-catalog-dialog";
+import {
+  DocumentColumnSettings,
+  defaultDocumentColumns,
+} from "./document-column-settings";
+import { ProcurementDialog } from "./procurement-dialog";
+import { accountingLines } from "@/lib/accounting";
+import type { DemoRecord } from "@/lib/replica";
 import { draftEditorUrl } from "./document-drafts";
 import { useSession } from "./session-provider";
 import { hasAccess } from "@/lib/session";
@@ -19,6 +27,7 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
   defaultLaborPrice,
+  laborServicePricing,
   defaultItemTax,
   documentDueDate,
   markedPartPrice,
@@ -28,7 +37,12 @@ import {
   type DisclosureField,
 } from "@/lib/business-rules";
 import { localDate, money, orderTotal } from "@/lib/format";
-import { type Invoice, type LineItem, type WorkOrder } from "@/lib/types";
+import {
+  type Invoice,
+  type LineItem,
+  type WorkOrder,
+  type Database,
+} from "@/lib/types";
 import { Dialog, Field } from "./ui";
 import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
@@ -57,6 +71,7 @@ export function DocumentEditor({
     kind === "WorkOrder"
       ? db.workOrders.find((o) => o.id === id)
       : db.invoices.find((i) => i.id === id);
+  const pristineDefaultLabor = useRef(!draft && !current);
   const [customerId, setCustomerId] = useState(
     draft?.values.customerId ??
       current?.customerId ??
@@ -190,6 +205,19 @@ export function DocumentEditor({
     draft?.values.inspectionIds || current?.inspectionIds || [],
   );
   const [catalog, setCatalog] = useState("");
+  const [catalogDialog, setCatalogDialog] = useState<{
+    kind: "part" | "labor" | "save-part";
+    lineId?: string;
+  }>();
+  const [procurementOpen, setProcurementOpen] = useState(false);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [columns, setColumns] = useState<string[]>(
+    () =>
+      db.replica.viewPreferences?.[session?.userId || ""]?.[
+        "document-editor"
+      ] || defaultDocumentColumns,
+  );
+  const inventoryCreate = hasAccess(session, "Inventory", "Create");
   const [selectedPart, setSelectedPart] = useState("");
   const [selectedService, setSelectedService] = useState("");
   const [selectedPackage, setSelectedPackage] = useState("");
@@ -219,8 +247,9 @@ export function DocumentEditor({
   function updateItem(
     id: string,
     key: string,
-    value: string | number | boolean,
+    value: string | number | boolean | undefined,
   ) {
+    if (id === "new-1") pristineDefaultLabor.current = false;
     setItems((previous) =>
       previous.map((item) =>
         item.id === id ? { ...item, [key]: value } : item,
@@ -260,7 +289,7 @@ export function DocumentEditor({
   }
   function addService(serviceId: string) {
     const service = db.replica.records.services.find((s) => s.id === serviceId);
-    if (service)
+    if (service) {
       setItems((previous) => [
         ...previous,
         {
@@ -268,17 +297,10 @@ export function DocumentEditor({
           name: String(service.name),
           type: "Labor",
           taxRate: defaultItemTax(db, "Labor", customerId),
-          quantity: db.replica.preferences.laborRateFixed
-            ? 1
-            : Number(service.duration) || 1,
-          price: db.replica.preferences.laborRateFixed
-            ? Number(service.price) || defaultLaborPrice(db, customerId)
-            : Number(service.rate) || defaultLaborPrice(db, customerId),
-          cost:
-            defaultLaborPrice(db, customerId) *
-            (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
+          ...laborServicePricing(db, service, customerId),
         },
       ]);
+    }
   }
   function draftValues(): DocumentDraftValues {
     const fields = Object.fromEntries(
@@ -304,7 +326,7 @@ export function DocumentEditor({
       odoUnit,
     };
   }
-  async function saveDraft() {
+  async function saveDraft(values = draftValues()) {
     const next = await api<DocumentDraft>("/document-drafts", {
       method: "POST",
       body: JSON.stringify({
@@ -312,7 +334,7 @@ export function DocumentEditor({
         kind,
         documentId: id,
         sourceVersion: openedVersion,
-        values: draftValues(),
+        values,
         returnPath: draftRef.current?.returnPath || pathname,
         expectedVersion: draftRef.current?.version,
       }),
@@ -320,6 +342,114 @@ export function DocumentEditor({
     draftRef.current = next;
     await reload();
     return next;
+  }
+  async function openCatalogTool(
+    kind: "part" | "labor" | "save-part" | "order",
+    lineId?: string,
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      await saveDraft();
+      if (kind === "order") setProcurementOpen(true);
+      else setCatalogDialog({ kind, lineId });
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function persistCatalogItems(nextItems: LineItem[]) {
+    const values = {
+      ...draftValues(),
+      items: nextItems,
+      discount: discountAmount(nextItems, discountRule),
+    };
+    setItems(nextItems);
+    await saveDraft(values);
+  }
+  async function useCatalogRecord(record: DemoRecord) {
+    if (catalogDialog?.kind === "save-part") {
+      await persistCatalogItems(
+        items.map((item) =>
+          item.id === catalogDialog.lineId
+            ? {
+                ...item,
+                partId: record.id,
+                unit: String(record.unit || item.unit || "件"),
+              }
+            : item,
+        ),
+      );
+      return;
+    }
+    const labor = catalogDialog?.kind === "labor";
+    const pricing = laborServicePricing(db, record, customerId);
+    const added: LineItem = {
+      id: `catalog-${record.id}`,
+      name: String(record.name),
+      type: labor ? "Labor" : "Part",
+      quantity: labor ? pricing.quantity : 1,
+      price: labor
+        ? pricing.price
+        : markedPartPrice(
+            db,
+            Number(record.cost || 0),
+            Number(record.price || 0),
+            customerId,
+          ),
+      cost: labor ? pricing.cost : Number(record.cost || 0),
+      partId: labor ? undefined : record.id,
+      unit: labor ? pricing.unit : String(record.unit || "件"),
+      taxRate: defaultItemTax(db, labor ? "Labor" : "Part", customerId),
+    };
+    await persistCatalogItems([
+      ...items.filter(
+        (item) =>
+          item.id !== added.id &&
+          (item.name.trim() ||
+            item.partId ||
+            item.id !== "new-1" ||
+            !pristineDefaultLabor.current),
+      ),
+      added,
+    ]);
+  }
+  async function usePurchaseOrders(records: DemoRecord[]) {
+    const fresh = await api<Database>("/workspace");
+    const added = records.flatMap((record) =>
+      accountingLines(record, fresh).map((line) => {
+        const part = fresh.parts.find((row) => row.id === line.partId);
+        return {
+          id: `purchase-${record.id}-${line.id}`,
+          name: line.name,
+          type: "Part" as const,
+          partId: line.partId,
+          quantity: line.quantity,
+          cost: line.cost,
+          price: markedPartPrice(
+            fresh,
+            line.cost,
+            part?.price || line.cost,
+            customerId,
+          ),
+          unit: part?.unit || "件",
+          taxRate: defaultItemTax(fresh, "Part", customerId),
+        };
+      }),
+    );
+    const addedIds = new Set(added.map((item) => item.id));
+    await persistCatalogItems([
+      ...items.filter(
+        (item) =>
+          !addedIds.has(item.id) &&
+          (item.name.trim() ||
+            item.partId ||
+            item.id !== "new-1" ||
+            !pristineDefaultLabor.current),
+      ),
+      ...added,
+    ]);
   }
   async function openRelated(path: string, section = "") {
     if (!vehicleId || !customerId) {
@@ -646,6 +776,22 @@ export function DocumentEditor({
                       rows.map((row) => ({
                         ...row,
                         taxRate: defaultItemTax(db, row.type, client?.id || ""),
+                        ...(pristineDefaultLabor.current &&
+                        row.id === "new-1" &&
+                        row.type === "Labor" &&
+                        !row.name.trim()
+                          ? {
+                              price: defaultLaborPrice(db, client?.id || ""),
+                              cost:
+                                defaultLaborPrice(db, client?.id || "") *
+                                (1 -
+                                  Number(
+                                    db.replica.preferences.laborProfitMargin ||
+                                      0,
+                                  ) /
+                                    100),
+                            }
+                          : {}),
                       })),
                     );
                     setTaxRate(
@@ -797,6 +943,43 @@ export function DocumentEditor({
               </div>
             </div>
             <div className="editor-catalog-buttons">
+              <button
+                className="button small"
+                type="button"
+                onClick={() => setColumnsOpen(true)}
+              >
+                {t("Edit Column Settings")}
+              </button>
+              {inventoryCreate && (
+                <>
+                  <button
+                    className="button small"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openCatalogTool("part")}
+                  >
+                    {t("New part")}
+                  </button>
+                  <button
+                    className="button small"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openCatalogTool("labor")}
+                  >
+                    {t("New labor")}
+                  </button>
+                  {hasAccess(session, "Accounting", "Create") && (
+                    <button
+                      className="button small"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void openCatalogTool("order")}
+                    >
+                      {t("Order Parts")}
+                    </button>
+                  )}
+                </>
+              )}
               {[
                 "Select from Inventory",
                 "Select from Services",
@@ -916,21 +1099,23 @@ export function DocumentEditor({
                       .filter((item) => group === "All" || item.type === group)
                       .map((item, index) => (
                         <div key={item.id} className="editor-line">
-                          <label>
-                            <span>{t("Type")}</span>
-                            <select
-                              value={item.type}
-                              aria-label={t("Line type {number}", {
-                                number: index + 1,
-                              })}
-                              onChange={(e) =>
-                                updateItem(item.id, "type", e.target.value)
-                              }
-                            >
-                              <option value="Labor">{t("Labor")}</option>
-                              <option value="Part">{t("Part")}</option>
-                            </select>
-                          </label>
+                          {columns.includes("type") && (
+                            <label>
+                              <span>{t("Type")}</span>
+                              <select
+                                value={item.type}
+                                aria-label={t("Line type {number}", {
+                                  number: index + 1,
+                                })}
+                                onChange={(e) =>
+                                  updateItem(item.id, "type", e.target.value)
+                                }
+                              >
+                                <option value="Labor">{t("Labor")}</option>
+                                <option value="Part">{t("Part")}</option>
+                              </select>
+                            </label>
+                          )}
                           <label className="line-description">
                             <span>{t("Description")}</span>
                             <input
@@ -990,41 +1175,122 @@ export function DocumentEditor({
                               }
                             />
                           </label>
-                          {display !== "Compact" && (
+                          {display !== "Compact" &&
+                            columns.includes("cost") && (
+                              <label>
+                                <span>{t("Cost")}</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={item.cost ?? 0}
+                                  aria-label={t("Line cost {number}", {
+                                    number: index + 1,
+                                  })}
+                                  onChange={(e) =>
+                                    updateItem(
+                                      item.id,
+                                      "cost",
+                                      Number(e.target.value),
+                                    )
+                                  }
+                                />
+                              </label>
+                            )}
+                          {columns.includes("unit") && (
                             <label>
-                              <span>{t("Cost")}</span>
+                              <span>{t("Unit")}</span>
                               <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                value={item.cost ?? 0}
-                                aria-label={t("Line cost {number}", {
+                                value={item.unit || ""}
+                                aria-label={t("Line unit {number}", {
                                   number: index + 1,
                                 })}
-                                onChange={(e) =>
+                                onChange={(event) =>
                                   updateItem(
                                     item.id,
-                                    "cost",
-                                    Number(e.target.value),
+                                    "unit",
+                                    event.target.value,
                                   )
                                 }
                               />
                             </label>
                           )}
-                          <label className="line-declined">
-                            <input
-                              type="checkbox"
-                              checked={item.declined === true}
-                              onChange={(event) =>
-                                updateItem(
-                                  item.id,
-                                  "declined",
-                                  event.target.checked,
-                                )
-                              }
-                            />
-                            {t("Declined")}
-                          </label>
+                          {columns.includes("taxable") && (
+                            <label className="line-taxable">
+                              <input
+                                type="checkbox"
+                                checked={item.taxRate !== 0}
+                                onChange={(event) =>
+                                  updateItem(
+                                    item.id,
+                                    "taxRate",
+                                    event.target.checked
+                                      ? defaultItemTax(
+                                          db,
+                                          item.type,
+                                          customerId,
+                                        ) ||
+                                          taxRate ||
+                                          undefined
+                                      : 0,
+                                  )
+                                }
+                              />
+                              {t("Taxable")}
+                            </label>
+                          )}
+                          {columns.includes("taxRate") && (
+                            <label>
+                              <span>{t("Tax rate (%)")}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="any"
+                                value={item.taxRate ?? taxRate}
+                                aria-label={t("Line tax rate {number}", {
+                                  number: index + 1,
+                                })}
+                                onChange={(event) =>
+                                  updateItem(
+                                    item.id,
+                                    "taxRate",
+                                    Number(event.target.value),
+                                  )
+                                }
+                              />
+                            </label>
+                          )}
+                          {columns.includes("declined") && (
+                            <label className="line-declined">
+                              <input
+                                type="checkbox"
+                                checked={item.declined === true}
+                                onChange={(event) =>
+                                  updateItem(
+                                    item.id,
+                                    "declined",
+                                    event.target.checked,
+                                  )
+                                }
+                              />
+                              {t("Declined")}
+                            </label>
+                          )}
+                          {inventoryCreate &&
+                            item.type === "Part" &&
+                            !item.partId && (
+                              <button
+                                type="button"
+                                className="button small line-save-inventory"
+                                disabled={busy || !item.name.trim()}
+                                onClick={() =>
+                                  void openCatalogTool("save-part", item.id)
+                                }
+                              >
+                                {t("Save to Inventory")}
+                              </button>
+                            )}
                           <strong>
                             {money(
                               item.declined ? 0 : item.price * item.quantity,
@@ -1231,7 +1497,10 @@ export function DocumentEditor({
                   const rate = Number(event.target.value);
                   setTaxRate(rate);
                   setItems((rows) =>
-                    rows.map((row) => ({ ...row, taxRate: rate })),
+                    rows.map((row) => ({
+                      ...row,
+                      taxRate: row.taxRate === 0 ? 0 : rate,
+                    })),
                   );
                 }}
               />
@@ -1471,6 +1740,29 @@ export function DocumentEditor({
           </button>
         </div>
       </form>
+      {catalogDialog && (
+        <DocumentCatalogDialog
+          kind={catalogDialog.kind}
+          line={items.find((item) => item.id === catalogDialog.lineId)}
+          customerId={customerId}
+          onClose={() => setCatalogDialog(undefined)}
+          onSaved={useCatalogRecord}
+        />
+      )}
+      {procurementOpen && (
+        <ProcurementDialog
+          workOrderId={kind === "WorkOrder" ? id : undefined}
+          onClose={() => setProcurementOpen(false)}
+          onComplete={usePurchaseOrders}
+        />
+      )}
+      {columnsOpen && (
+        <DocumentColumnSettings
+          columns={columns}
+          onClose={() => setColumnsOpen(false)}
+          onSaved={setColumns}
+        />
+      )}
       {recoveryId && recoveryValues && (
         <DocumentRecovery
           draftId={recoveryId}

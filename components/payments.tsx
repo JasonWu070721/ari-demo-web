@@ -1,9 +1,12 @@
 "use client";
 
+import { PaymentEditor } from "./payment-editor";
+import { PaymentDetailsFields } from "./payment-details-fields";
+import { PaymentInvoiceSelector } from "./payment-invoice-selector";
 import { PaymentReceipt, PaymentReceiptButton } from "./payment-receipt";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { localDate, money } from "@/lib/format";
@@ -32,6 +35,8 @@ export function PaymentForm({
   const router = useRouter();
   const { db, reload, notify, setModal } = useWorkspace();
   const { t } = useI18n();
+  const { session } = useSession();
+  const [selectorOpen, setSelectorOpen] = useState(false);
   const invoices = db.invoices.filter(canReceivePayment);
   const initialInvoice = invoices.find(
     (invoice) => invoice.id === initialInvoiceId,
@@ -56,7 +61,10 @@ export function PaymentForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [requestId] = useState(() => crypto.randomUUID());
-  const selected = invoices.filter((row) => row.customerId === customerId);
+  const selected = invoices.filter(
+    (row) =>
+      row.customerId === customerId && Object.hasOwn(allocations, row.id),
+  );
   const total = roundMoney(
     Object.values(allocations).reduce((sum, amount) => sum + amount, 0),
   );
@@ -107,13 +115,18 @@ export function PaymentForm({
                 terminalId: method === "Card" ? terminalId : "",
                 createdAt: form.get("createdAt"),
                 notes: form.get("notes"),
+                checkNumber: form.get("checkNumber"),
+                cardLast4: form.get("cardLast4"),
+                cardBrand: form.get("cardBrand"),
                 outcome: form.get("outcome") || "Success",
                 requestId,
               }),
             });
             await reload();
             notify("Payment recorded.");
-            setReceiptId(payments[0].receiptId || payments[0].id);
+            if (hasAccess(session, "Payments", "View"))
+              setReceiptId(payments[0].receiptId || payments[0].id);
+            else onClose();
           } catch (e) {
             setError(
               e instanceof Error ? e.message : "Could not save changes.",
@@ -159,52 +172,67 @@ export function PaymentForm({
               {t("Multiple invoices")}
             </label>
           </div>
+          <div className="directory-filters">
+            <button
+              className="button"
+              type="button"
+              disabled={!customerId}
+              onClick={() => setSelectorOpen(true)}
+            >
+              {t("Select invoices")}
+            </button>
+            <span>
+              {t("Selected invoices")} {selected.length}
+            </span>
+          </div>
           <div className="payment-allocation-list">
             {selected.map((invoice) => (
               <div className="payment-allocation-row" key={invoice.id}>
-                <label className="checkbox-label">
-                  <input
-                    type={multiple ? "checkbox" : "radio"}
-                    name={multiple ? invoice.id : "selectedInvoice"}
-                    checked={Object.hasOwn(allocations, invoice.id)}
-                    onChange={(event) => {
-                      const next = multiple
-                        ? { ...allocations }
-                        : ({} as Record<string, number>);
-                      if (event.target.checked)
-                        next[invoice.id] = roundMoney(
-                          invoice.total - invoice.paid,
-                        );
-                      else delete next[invoice.id];
-                      setAllocations(next);
-                    }}
-                  />
+                <div>
                   <strong>{invoice.number}</strong>
-                  <span>{money(invoice.total - invoice.paid)}</span>
-                </label>
-                {Object.hasOwn(allocations, invoice.id) && (
-                  <Field label={t("Paid amount")}>
-                    <input
-                      aria-label={`${invoice.number} ${t("Paid amount")}`}
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      max={roundMoney(invoice.total - invoice.paid)}
-                      required
-                      value={allocations[invoice.id]}
-                      onChange={(event) =>
-                        setAllocations({
-                          ...allocations,
-                          [invoice.id]: Number(event.target.value),
-                        })
-                      }
-                    />
-                  </Field>
-                )}
+                  <span>
+                    {" "}
+                    · {t("Balance due")} {money(invoice.total - invoice.paid)}
+                  </span>
+                </div>
+                <Field label={t("Paid amount")}>
+                  <input
+                    aria-label={`${invoice.number} ${t("Paid amount")}`}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={roundMoney(invoice.total - invoice.paid)}
+                    required
+                    value={allocations[invoice.id]}
+                    onChange={(event) =>
+                      setAllocations({
+                        ...allocations,
+                        [invoice.id]: Number(event.target.value),
+                      })
+                    }
+                  />
+                </Field>
+                <button
+                  className="button small"
+                  type="button"
+                  onClick={() =>
+                    setAllocations((previous) =>
+                      Object.fromEntries(
+                        Object.entries(previous).filter(
+                          ([id]) => id !== invoice.id,
+                        ),
+                      ),
+                    )
+                  }
+                >
+                  {t("Remove")}
+                </button>
               </div>
             ))}
             {!selected.length && (
-              <p className="empty-hint">{t("All invoices are fully paid.")}</p>
+              <p className="empty-hint">
+                {t("Choose invoices to allocate this payment.")}
+              </p>
             )}
           </div>
           <div className="form-grid">
@@ -229,6 +257,7 @@ export function PaymentForm({
                   ))}
               </select>
             </Field>
+            <PaymentDetailsFields method={method} />
             <Field label={t("Pay date")}>
               <input
                 name="createdAt"
@@ -324,6 +353,15 @@ export function PaymentForm({
           </button>
         </div>
       </form>
+      {selectorOpen && (
+        <PaymentInvoiceSelector
+          customerId={customerId}
+          multiple={multiple}
+          allocations={allocations}
+          onSelect={setAllocations}
+          onClose={() => setSelectorOpen(false)}
+        />
+      )}
     </Dialog>
   );
 }
@@ -339,6 +377,10 @@ function PaymentTransaction({
   const { session } = useSession();
   const { t, dateLabel } = useI18n();
   const payment = db.payments.find((row) => row.id === id)!;
+  const [editing, setEditing] = useState(false);
+  const [actionMessage, setActionMessage] = useState("");
+  const [outcome, setOutcome] = useState("Success");
+  const actionRequests = useRef<Record<string, string>>({});
   const [action, setAction] = useState(
     payment.status === "Pending" ? "Void" : "Refund",
   );
@@ -347,6 +389,38 @@ function PaymentTransaction({
   const [busy, setBusy] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const active = !["Refunded", "Voided"].includes(payment.status || "");
+  async function runAction(action: string) {
+    setBusy(true);
+    setError("");
+    setActionMessage("");
+    const key = `${action}:${outcome}`;
+    const requestId = (actionRequests.current[key] ||= crypto.randomUUID());
+    try {
+      const result = await api<{
+        payment: Payment;
+        message: string;
+        transactionStatus?: string;
+      }>(`/payments/${id}/actions`, {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          outcome,
+          requestId,
+          expectedVersion: payment.version || 1,
+        }),
+      });
+      await reload();
+      setActionMessage(
+        `${t(result.message)}${result.transactionStatus ? ` · ${t(result.transactionStatus)}` : ""}`,
+      );
+      delete actionRequests.current[key];
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Dialog title="Payment transaction" onClose={onClose}>
       <div className="dialog-body">
@@ -364,6 +438,15 @@ function PaymentTransaction({
             ["Net received", money(netPaymentAmount(payment))],
             ["Method", t(payment.method)],
             ["Provider", t(payment.provider || "Manual")],
+            ["Pay date", dateLabel(payment.createdAt)],
+            ["Check number", payment.checkNumber || "—"],
+            [
+              "Card last four digits",
+              payment.cardLast4
+                ? `${payment.cardBrand || ""} · ${payment.cardLast4}`
+                : "—",
+            ],
+            ["Notes", payment.notes || "—"],
           ].map(([label, value]) => (
             <div key={label}>
               <dt>{t(label || "")}</dt>
@@ -378,6 +461,74 @@ function PaymentTransaction({
           {t("View invoice")}
         </button>
         <PaymentReceiptButton id={payment.id} />
+        {hasAccess(session, "Payments", "Edit") && (
+          <div className="directory-filters">
+            <button
+              className="button small"
+              type="button"
+              disabled={busy}
+              onClick={() => setEditing(true)}
+            >
+              {t("Edit payment")}
+            </button>
+            <button
+              className="button small"
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction("check-status")}
+            >
+              {t("Check Transaction Status")}
+            </button>
+            <button
+              className="button small"
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction("quickbooks")}
+            >
+              {t("Send to QuickBooks")}
+            </button>
+            <button
+              className="button small"
+              type="button"
+              disabled={busy}
+              onClick={() => void runAction("sms")}
+            >
+              {t("Send mock SMS")}
+            </button>
+            {payment.method === "Online Payment" &&
+              payment.status === "Pending" && (
+                <>
+                  <Field label={t("Mock transaction outcome")}>
+                    <select
+                      value={outcome}
+                      onChange={(event) => setOutcome(event.target.value)}
+                    >
+                      {["Success", "Declined", "Cancelled"].map((value) => (
+                        <option key={value} value={value}>
+                          {t(value)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <button
+                    className="button primary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runAction("process-online")}
+                  >
+                    {t("Process Online")}
+                  </button>
+                </>
+              )}
+          </div>
+        )}
+        {actionMessage && <p role="status">{actionMessage}</p>}
+        {error && (
+          <p role="alert" className="form-error">
+            {t(error)}
+          </p>
+        )}
+
         {payment.voidReason && <p>{payment.voidReason}</p>}
         {payment.refunds?.map((row) => (
           <article className="transaction-history" key={row.id}>
@@ -453,11 +604,6 @@ function PaymentTransaction({
             <Field label={t("Reason")}>
               <textarea name="reason" required rows={2} />
             </Field>
-            {error && (
-              <p role="alert" className="form-error">
-                {t(error)}
-              </p>
-            )}
             <button
               className="button danger-outline"
               type="submit"
@@ -470,6 +616,9 @@ function PaymentTransaction({
           </form>
         )}
       </div>
+      {editing && (
+        <PaymentEditor payment={payment} onClose={() => setEditing(false)} />
+      )}
     </Dialog>
   );
 }
@@ -480,6 +629,7 @@ export function Payments() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [transactionId, setTransactionId] = useState("");
+  const [editId, setEditId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const columns: GridColumn<Payment>[] = [
@@ -577,6 +727,12 @@ export function Payments() {
       <RecordGrid
         id="payments"
         title="Payments"
+        quickBooksResource="payments"
+        onEdit={
+          hasAccess(session, "Payments", "Edit")
+            ? (row) => setEditId(row.id)
+            : undefined
+        }
         rows={db.payments}
         columns={columns}
         dateValue={(row) => row.createdAt}
@@ -611,6 +767,13 @@ export function Payments() {
         }
       />
       {open && <PaymentForm onClose={() => setOpen(false)} />}
+      {editId && db.payments.some((row) => row.id === editId) && (
+        <PaymentEditor
+          key={editId}
+          payment={db.payments.find((row) => row.id === editId)!}
+          onClose={() => setEditId("")}
+        />
+      )}
       {transactionId && db.payments.some((row) => row.id === transactionId) && (
         <PaymentTransaction
           key={transactionId}

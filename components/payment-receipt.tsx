@@ -6,6 +6,9 @@ import type { PaymentReceipt as Receipt } from "@/lib/payment-receipts";
 import type { ExportReport } from "@/lib/report-export";
 import { DocumentPreview } from "./template-preview";
 import { Dialog } from "./ui";
+import { hasAccess } from "@/lib/session";
+import { useSession } from "./session-provider";
+import styles from "./operations.module.css";
 import { useI18n } from "./i18n-provider";
 
 interface ReceiptResponse {
@@ -19,11 +22,16 @@ export function PaymentReceipt({
   id: string;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, dateLabel, locale } = useI18n();
   const { data, error: loadError } = useSWR<ReceiptResponse>(
     `/payment-receipts/${id}`,
     (path: string) => api<ReceiptResponse>(path),
   );
+  const formatAmount = (amount: number) =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: data?.receipt.currency || "TWD",
+    }).format(amount);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
@@ -37,7 +45,8 @@ export function PaymentReceipt({
         {data ? (
           <>
             <p>
-              {data.receipt.number} · {data.receipt.customer.name}
+              {data.receipt.number} · {data.receipt.customer.name} ·{" "}
+              {t("Receipt revision")} {data.receipt.version || 1}
             </p>
             <DocumentPreview
               target={{
@@ -47,6 +56,34 @@ export function PaymentReceipt({
               }}
               controls
             />
+            {Boolean(data.receipt.revisions?.length) && (
+              <details className={styles.receiptRevision}>
+                <summary>
+                  {t("Correction history")} ({data.receipt.revisions!.length})
+                </summary>
+                {data.receipt.revisions!.map((revision) => (
+                  <article key={revision.version}>
+                    <h4>
+                      {t("Receipt revision")} {revision.version} ·{" "}
+                      {dateLabel(revision.correctedAt)}
+                    </h4>
+                    <p>{t(revision.reason)}</p>
+                    <p>
+                      {t("Pay date")} · {dateLabel(revision.createdAt)}
+                    </p>
+                    <ul>
+                      {revision.entries.map((entry) => (
+                        <li key={entry.paymentId}>
+                          {entry.invoiceNumber} · {t(entry.method)} ·{" "}
+                          {formatAmount(entry.amount)} · {t("Processing fee")}{" "}
+                          {formatAmount(entry.processingFee)}
+                        </li>
+                      ))}
+                    </ul>
+                  </article>
+                ))}
+              </details>
+            )}
           </>
         ) : (
           !loadError && <p role="status">{t("Loading…")}</p>
@@ -84,6 +121,8 @@ export function PaymentReceipt({
 export function PaymentReceiptButton({ id }: { id: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const { session } = useSession();
+  if (!hasAccess(session, "Payments", "View")) return null;
   return (
     <>
       <button

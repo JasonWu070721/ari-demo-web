@@ -1,3 +1,5 @@
+import { crmAssistHandlers } from "./crm-assist-handlers";
+import { documentCatalogHandlers } from "./document-catalog-handlers";
 import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
 import { receiptHandlers } from "./receipt-handlers";
 import { detailHubHandlers } from "./detail-hub-handlers";
@@ -109,6 +111,8 @@ function readItems(value: unknown): LineItem[] | null {
 }
 
 export const handlers = [
+  ...crmAssistHandlers,
+  ...documentCatalogHandlers,
   ...receiptHandlers,
   ...documentDraftHandlers,
   ...detailHubHandlers,

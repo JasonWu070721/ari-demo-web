@@ -1,3 +1,5 @@
+import { paymentEditHandlers } from "./payment-edit-handlers";
+import { paymentDetails, paymentFeePolicy } from "@/lib/payment-operations";
 import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
 import { recordInvoicePaymentChange } from "@/lib/invoice-status";
 import { onlinePaymentFee } from "@/lib/payments";
@@ -26,6 +28,7 @@ function log(action: string) {
   });
 }
 export const paymentHandlers = [
+  ...paymentEditHandlers,
   http.post(`${base}/pos/pair`, async ({ request }) => {
     const body = (await request.json()) as {
       name: string;
@@ -85,6 +88,9 @@ export const paymentHandlers = [
       requestId: string;
       terminalId?: string;
       outcome?: string;
+      checkNumber?: string;
+      cardLast4?: string;
+      cardBrand?: string;
     };
     const db = getDatabase();
     if (!body.requestId?.trim())
@@ -158,6 +164,13 @@ export const paymentHandlers = [
       return fail("Mock card declined. Choose another outcome and retry.");
     if (body.outcome === "Cancelled")
       return fail("Mock terminal transaction cancelled.");
+    let details: ReturnType<typeof paymentDetails>;
+    try {
+      details = paymentDetails(body.method, body);
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+    const feePolicy = paymentFeePolicy(db, body.method, terminal?.id);
     const feeRate = terminal
       ? Number(db.replica.preferences.posFeePercent || 0)
       : 0;
@@ -179,7 +192,10 @@ export const paymentHandlers = [
       const processingFee =
         index === allocations.length - 1
           ? roundMoney(totalFee - allocatedFee)
-          : roundMoney((totalFee * row.amount) / total);
+          : Math.min(
+              roundMoney(totalFee - allocatedFee),
+              roundMoney((totalFee * row.amount) / total),
+            );
       allocatedFee = roundMoney(allocatedFee + processingFee);
       if (received) {
         row.invoice!.paid = roundMoney(row.invoice!.paid + row.amount);
@@ -189,6 +205,9 @@ export const paymentHandlers = [
       return {
         id: crypto.randomUUID(),
         invoiceId: row.invoiceId,
+        version: 1,
+        feePolicy,
+        ...details,
         amount: row.amount,
         method: body.method,
         createdAt,
@@ -305,6 +324,7 @@ export const paymentHandlers = [
       });
     }
     invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
+    payment.version = (payment.version || 1) + 1;
     log(body.action === "Void" ? "Payment voided" : "Payment refunded");
     saveDatabase(db);
     return HttpResponse.json(payment);

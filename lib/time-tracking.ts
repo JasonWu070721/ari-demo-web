@@ -23,6 +23,31 @@ export interface TimeOverview {
   employees: DemoRecord[];
   clocks: DemoRecord[];
 }
+export function timeActivityForEntry(
+  activities: TimeActivity[],
+  entry?: DemoRecord,
+) {
+  if (!entry) return undefined;
+  if (entry.customActivityId)
+    return activities.find(
+      (activity) =>
+        activity.source === "Custom" && activity.id === entry.customActivityId,
+    );
+  if (entry.invoiceId)
+    return activities.find(
+      (activity) =>
+        activity.invoiceId === entry.invoiceId &&
+        activity.laborItemId === entry.laborItemId,
+    );
+  if (entry.workOrderId)
+    return activities.find(
+      (activity) =>
+        activity.workOrderId === entry.workOrderId &&
+        activity.laborItemId === entry.laborItemId,
+    );
+  return undefined;
+}
+
 export function timeActivities(db: Database): TimeActivity[] {
   const jobs = db.workOrders.filter(
     (order) => !order.archived && columnForOrder(db, order).id !== "completed",

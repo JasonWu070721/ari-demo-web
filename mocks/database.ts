@@ -1,3 +1,5 @@
+import { purgeExpiredTrash } from "@/lib/trash";
+import { serviceDistanceInterval, vehicleOdometerUnit } from "@/lib/odometer";
 import { ensurePaymentReceipts } from "@/lib/payment-receipts";
 import { normalizeOdometerUnit } from "@/lib/odometer";
 import { recordLeadEvent } from "@/lib/leads";
@@ -361,20 +363,39 @@ function migrate(database: Database) {
       invoice.statusHistory ??= [];
     }
     for (const reminder of database.replica.records.reminders) {
+      const vehicle = database.vehicles.find(
+        (vehicle) => vehicle.id === reminder.vehicleId,
+      );
+      const originalUnit = String(reminder.unit);
+      const unit = normalizeOdometerUnit(
+        reminder.unit,
+        vehicleOdometerUnit(database, vehicle),
+      );
       reminder.version ??= 1;
       reminder.serviceDate ??= shiftDate(
         String(reminder.dueAt || localDate()),
         -180,
       );
-      reminder.serviceOdometer ??=
-        database.vehicles.find((vehicle) => vehicle.id === reminder.vehicleId)
-          ?.mileage || 0;
+      reminder.serviceOdometer ??= vehicle?.mileage || 0;
       reminder.recurrenceMonths ??=
-        reminder.unit === "Months" ? Number(reminder.interval || 6) : 6;
-      reminder.recurrenceOdo ??=
-        reminder.unit === "km" ? Number(reminder.interval || 5000) : 5000;
-      if (!["km", "Miles", "Hours"].includes(String(reminder.unit)))
-        reminder.unit = "km";
+        originalUnit === "Months" ? Number(reminder.interval || 6) : 6;
+      reminder.recurrenceOdo ??= [
+        "km",
+        "KM",
+        "Miles",
+        "miles",
+        "Hours",
+        "hours",
+      ].includes(originalUnit)
+        ? Number(reminder.interval || serviceDistanceInterval(unit))
+        : serviceDistanceInterval(unit);
+      reminder.unit = unit;
+      if (
+        ["Months", "Days", "Weeks", "Years"].includes(originalUnit) &&
+        !Number(reminder.dueMileage)
+      )
+        reminder.dueMileage =
+          Number(reminder.serviceOdometer) + Number(reminder.recurrenceOdo);
       reminder.notificationDays ??= 7;
     }
     for (const row of database.replica.sessions || []) {
@@ -569,7 +590,63 @@ function migrate(database: Database) {
         updatedAt: new Date().toISOString(),
       });
   }
-  database.replica.schemaVersion = 10;
+  if (database.replica.schemaVersion < 11) {
+    for (const row of database.replica.records.reminders) {
+      const vehicle = database.vehicles.find(
+        (vehicle) => vehicle.id === row.vehicleId,
+      );
+      const legacyTime = ["Months", "Days", "Weeks", "Years"].includes(
+        String(row.unit),
+      );
+      const originalUnit = String(row.unit);
+      row.unit = normalizeOdometerUnit(
+        legacyTime ? vehicleOdometerUnit(database, vehicle) : row.unit,
+        vehicleOdometerUnit(database, vehicle),
+      );
+      row.recurrenceMonths ??=
+        originalUnit === "Months"
+          ? Number(row.interval || 6)
+          : originalUnit === "Years"
+            ? Number(row.interval || 1) * 12
+            : 6;
+      row.serviceDate ??= shiftDate(
+        String(row.dueAt || localDate()),
+        -Number(row.recurrenceMonths) * 30,
+      );
+      row.serviceOdometer ??= vehicle?.mileage || 0;
+      row.recurrenceOdo ??= legacyTime
+        ? serviceDistanceInterval(normalizeOdometerUnit(row.unit))
+        : Number(
+            row.interval ||
+              serviceDistanceInterval(normalizeOdometerUnit(row.unit)),
+          );
+      row.interval = Number(row.recurrenceOdo);
+      if (legacyTime && !Number(row.dueMileage))
+        row.dueMileage =
+          Number(row.serviceOdometer) + Number(row.recurrenceOdo);
+      row.version ??= 1;
+      row.notificationDays ??= 7;
+      row.updatedAt ??= String(row.createdAt || new Date().toISOString());
+    }
+    for (const payment of database.payments) payment.version ??= 1;
+  }
+  purgeExpiredTrash(database);
+  for (const role of database.replica.records.roles) {
+    if (
+      Array.isArray(role.permissions) &&
+      role.permissions.includes("Reports.Export")
+    )
+      role.permissions = [
+        ...new Set(
+          role.permissions.flatMap((permission) =>
+            permission === "Reports.Export"
+              ? ["Reports.View", "Reports.Create"]
+              : [permission],
+          ),
+        ),
+      ];
+  }
+  database.replica.schemaVersion = 11;
   return database;
 }
 
@@ -649,7 +726,10 @@ export async function refreshDatabase() {
 }
 
 export function getDatabase(): Database {
-  if (memory) return memory;
+  if (memory) {
+    purgeExpiredTrash(memory);
+    return memory;
+  }
   try {
     const stored =
       typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
@@ -701,6 +781,7 @@ export function getDatabase(): Database {
 }
 
 export function saveDatabase(database: Database) {
+  purgeExpiredTrash(database);
   ensurePaymentReceipts(database);
   memory = database;
   configureFormatting(database.replica.preferences);

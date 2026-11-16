@@ -60,3 +60,11 @@
 ## 驗收順序
 
 先設定營業時間、午休與同時容量，再從 `/booking/` 建立有效及衝突時段。回管理端確認預約與 Lead，修改或取消後檢查通知。由預約轉工單，建立檢查並帶回文件，再建立服務提醒，依序驗證發送、完成、刪除及貼紙列印。
+
+## 提醒共用入口與檢查模板外觀
+
+工單的 Create service reminder 與獨立提醒共用編輯器。提醒包含服務日期、當前里程、月份週期、里程週期、到期日期／里程、km／Miles／Hours、Email／SMS 及提前通知天數。工單來源會固定車輛並保存 workOrderId，診斷轉提醒使用該份報告的車輛與里程資訊。提醒建立工單會使用 Workflow 的 created 欄位狀態，並加入看板順序及工單歷程。
+
+Inspection Template Settings 提供 Arial、Georgia、Verdana、Times New Roman、Tahoma、Trebuchet MS、Andale Mono、Comic Sans MS，字級、標題／檢查表色彩、logo／banner、聲明覆寫及還原預設外觀。建立檢查時保存外觀快照，後續模板調整可與既有檢查結果各自追溯。
+
+Pictures 的 Photo source 提供 Camera／Gallery，點選既有照片可開啟 Delete image。相機使用裝置原生 capture 選擇器，檔案保存在本機示範檢查資料。每批最多 10 張、每份檢查最多 50 張，支援註解、排序與刪除。程式入口為 [inspection-settings.ts](../../lib/inspection-settings.ts)、[inspection-workspace.tsx](../../components/inspection-workspace.tsx) 及 [service-reminders.ts](../../lib/service-reminders.ts)。

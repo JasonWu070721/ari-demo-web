@@ -10,6 +10,8 @@ export const orderStatuses = [
 export type OrderStatus = string;
 
 export interface Customer {
+  latitude?: number;
+  longitude?: number;
   updatedAt?: string;
   id: string;
   name: string;
@@ -237,6 +239,16 @@ export interface Part {
 }
 
 export interface Payment {
+  version?: number;
+  checkNumber?: string;
+  cardLast4?: string;
+  cardBrand?: string;
+  feePolicy?: import("./payment-operations").PaymentFeePolicy;
+  editRequests?: string[];
+  actionRequests?: string[];
+  quickBooksSyncedAt?: string;
+  smsSentAt?: string;
+  statusCheckedAt?: string;
   receiptId?: string;
   id: string;
   invoiceId: string;

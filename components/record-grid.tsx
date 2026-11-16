@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { hasAccess } from "@/lib/session";
+import { downloadExcel } from "@/lib/report-export";
 import { dateOnly, money } from "@/lib/format";
 import { dateBounds } from "@/lib/date-ranges";
 import { useI18n } from "./i18n-provider";
@@ -92,6 +94,8 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
   initialColumns,
   initialArchived = false,
   initialPageSize = 10,
+  exportPermission,
+  quickBooksResource,
 }: {
   id: string;
   title: string;
@@ -105,6 +109,8 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
   initialColumns?: string[];
   initialArchived?: boolean;
   initialPageSize?: number;
+  exportPermission?: { module: string; action?: string };
+  quickBooksResource?: "customers" | "payments";
 }) {
   const { t, locale, dateLabel, downloadCsv } = useI18n();
   const { db, reload, notify } = useWorkspace();
@@ -155,6 +161,23 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [syncResult, setSyncResult] = useState("");
+  const canExport =
+    !exportPermission ||
+    hasAccess(
+      session,
+      exportPermission.module,
+      exportPermission.action || "Create",
+    );
+  const canSyncQuickBooks =
+    quickBooksResource &&
+    hasAccess(
+      session,
+      quickBooksResource === "customers" ? "Customers" : "Payments",
+      "Edit",
+    );
+  const quickBooksConnected =
+    db.replica.preferences["integration.QuickBooks"] === true;
   const [min, max] = dateBounds(interval, from, to);
   const visibleColumns = columns.filter((c) => shown.includes(c.key));
   const filterColumn = columns.find((c) => c.key === filter.column);
@@ -210,13 +233,87 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
     if (typeof value === "boolean") return t(value ? "Yes" : "No");
     return t(String(value)) || "—";
   }
-  function exportRows() {
-    downloadCsv(
-      `ari-${id}.csv`,
-      visibleColumns.map((c) => c.label),
-      pageRows.map((row) => visibleColumns.map((c) => t(String(c.value(row))))),
-    );
-    notify("Filtered records exported.");
+  async function exportRows(format: "CSV" | "Excel") {
+    if (!canExport) {
+      setError("Your role does not allow this action.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const fields = visibleColumns.map((column) => ({
+        key: column.key,
+        label: t(column.label),
+        money: column.kind === "money",
+      }));
+      const values = pageRows.map((row) =>
+        Object.fromEntries(
+          visibleColumns.map((column) => {
+            const value = column.value(row);
+            return [
+              column.key,
+              typeof value === "number"
+                ? value
+                : typeof value === "boolean"
+                  ? t(value ? "Yes" : "No")
+                  : t(value),
+            ];
+          }),
+        ),
+      );
+      if (format === "CSV")
+        downloadCsv(
+          `ari-${id}.csv`,
+          fields.map((field) => field.label),
+          values.map((row) => fields.map((field) => row[field.key])),
+        );
+      else
+        await downloadExcel(
+          {
+            title: t(title),
+            subtitle: t("Page {page} of {pages}", { page: currentPage, pages }),
+            shop: db.settings.name,
+            fields,
+            rows: values,
+          },
+          `ari-${id}`,
+        );
+      notify("Filtered records exported.");
+    } catch (error) {
+      setError((error as Error).message || "Could not export report.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function syncQuickBooks() {
+    if (!quickBooksResource || !canSyncQuickBooks || !quickBooksConnected)
+      return;
+    setBusy(true);
+    setError("");
+    setSyncResult("");
+    try {
+      const result = await api<{ records: number }>(
+        "/integrations/QuickBooks/sync",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            resource: quickBooksResource,
+            ids: rows.map((row) => row.id),
+          }),
+        },
+      );
+      await reload();
+      const message = t("QuickBooks synced {count} {source} records.", {
+        count: result.records,
+        source: t(quickBooksResource === "customers" ? "Clients" : "Payments"),
+      });
+      setSyncResult(message);
+      notify(message);
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   async function remove() {
     setBusy(true);
@@ -313,10 +410,36 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
             {t("More")}
           </summary>
           <div className="grid-menu-panel">
-            <button onClick={exportRows}>
-              <Download size={15} />
-              {t("Export current page")}
-            </button>
+            {canExport && (
+              <>
+                <button disabled={busy} onClick={() => void exportRows("CSV")}>
+                  <Download size={15} />
+                  {t("Export current page CSV")}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => void exportRows("Excel")}
+                >
+                  <Download size={15} />
+                  {t("Export current page Excel")}
+                </button>
+              </>
+            )}
+            {canSyncQuickBooks && (
+              <>
+                <button
+                  disabled={busy || !quickBooksConnected || !rows.length}
+                  onClick={() => void syncQuickBooks()}
+                >
+                  {t(busy ? "Syncing…" : "Send All to QuickBooks")}
+                </button>
+                {!quickBooksConnected && (
+                  <p className="muted">
+                    {t("Connect QuickBooks in Settings before syncing.")}
+                  </p>
+                )}
+              </>
+            )}
             <button onClick={() => setList(!list)}>
               <List size={15} />
               {t(list ? "Grid View" : "List View")}
@@ -360,6 +483,11 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
           </div>
         </details>
       </div>
+      {syncResult && (
+        <p className="muted" role="status">
+          {syncResult}
+        </p>
+      )}
       {interval === "Custom" && (
         <div className="grid-custom-dates">
           <label>

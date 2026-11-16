@@ -1,4 +1,5 @@
 import { permissionOptions } from "./permissions";
+import { paymentTerms } from "./business-rules";
 import type { TemplateJob, TemplateRevision } from "./templates";
 
 export type RecordValue = string | number | boolean | string[];
@@ -43,6 +44,8 @@ export interface RecordField {
   options?: string[];
   reference?: Reference;
   min?: number;
+  max?: number;
+  multiple?: boolean;
   default?: RecordValue;
   group?: string;
   hidden?: boolean;
@@ -258,7 +261,7 @@ export const resources = {
     singular: "Labor service",
     columns: ["code", "name", "duration", "rate", "price"],
     fields: [
-      name,
+      { ...name, label: "Service name" },
       { key: "image", label: "Service image", type: "image" },
       { key: "code", label: "Code", required: true },
       { key: "description", label: "Description", type: "textarea" },
@@ -268,6 +271,14 @@ export const resources = {
         type: "number",
         min: 0,
         default: 1,
+      },
+      {
+        key: "pricingMode",
+        label: "Pricing type",
+        type: "select",
+        options: ["Hourly", "Fixed"],
+        required: true,
+        default: "Hourly",
       },
       money("rate", "Rate per hour"),
       money("price", "Fixed rate"),
@@ -418,19 +429,42 @@ export const resources = {
         min: 0,
         default: 0,
       },
+      { key: "serviceDate", label: "Service date", type: "date" },
       {
-        key: "interval",
-        label: "Interval",
+        key: "serviceOdometer",
+        label: "Current odometer",
         type: "number",
-        min: 1,
+        min: 0,
+      },
+      {
+        key: "recurrenceMonths",
+        label: "Repeat every (months)",
+        type: "number",
+        min: 0,
+        max: 120,
         default: 6,
       },
       {
+        key: "recurrenceOdo",
+        label: "Odometer interval",
+        type: "number",
+        min: 0,
+        default: 5000,
+      },
+      {
+        key: "notificationDays",
+        label: "Notification lead time (days)",
+        type: "number",
+        min: 0,
+        max: 90,
+        default: 7,
+      },
+      {
         key: "unit",
-        label: "Unit",
+        label: "Odometer unit",
         type: "select",
-        options: ["Days", "Weeks", "Months", "Years", "km", "Miles", "Hours"],
-        default: "Months",
+        options: ["km", "Miles", "Hours"],
+        default: "km",
       },
       status(["Scheduled", "Sent", "Completed", "Overdue"]),
       {
@@ -1178,7 +1212,7 @@ export const coreFields: Record<
   customers: [
     name,
     { key: "phone", label: "Phone", type: "tel", required: true },
-    { key: "email", label: "Email", type: "email" },
+    { key: "email", label: "Email", type: "email", multiple: true },
     { key: "companyName", label: "Company name" },
     { key: "fleet", label: "Fleet customer", type: "checkbox" },
     { key: "taxId", label: "Tax ID" },
@@ -1186,6 +1220,14 @@ export const coreFields: Record<
     { key: "city", label: "City" },
     { key: "state", label: "State / county" },
     { key: "zip", label: "ZIP / postal code" },
+    { key: "latitude", label: "Latitude", type: "number", min: -90, max: 90 },
+    {
+      key: "longitude",
+      label: "Longitude",
+      type: "number",
+      min: -180,
+      max: 180,
+    },
     { key: "source", label: "Source" },
     { key: "billingName", label: "Billing name" },
     { key: "billingAddress", label: "Billing address" },
@@ -1203,14 +1245,27 @@ export const coreFields: Record<
       type: "checkbox",
       group: "Pricing & tax",
     },
-    money("discount", "Default discount (%)"),
+    {
+      key: "discount",
+      label: "Default discount (%)",
+      type: "number",
+      min: 0,
+      max: 100,
+      default: 0,
+    },
     money("laborRate", "Labor rate override"),
-    money("partsMarkup", "Parts markup override (%)"),
+    {
+      key: "partsMarkup",
+      label: "Parts markup override (%)",
+      type: "number",
+      min: 0,
+      default: 0,
+    },
     {
       key: "paymentTerms",
       label: "Payment terms",
       type: "select",
-      options: ["Due on receipt", "Net 7", "Net 15", "Net 30", "Net 60"],
+      options: paymentTerms,
     },
     money("credit", "Account credit"),
     notes,
@@ -1269,7 +1324,7 @@ export const coreFields: Record<
     notes,
   ],
   parts: [
-    name,
+    { ...name, label: "Part name" },
     { key: "sku", label: "Item number", required: true },
     { key: "barcode", label: "Barcode" },
     { key: "category", label: "Category", required: true },

@@ -99,3 +99,13 @@ Estimate 可先保存，也可從既有報價編輯器按 Save & Convert to invo
 ## 驗收重點
 
 先以套裝加入工料，設定 10% 折扣，再改數量與拒絕狀態，確認小計與折扣。保存草稿後從工時指南帶回服務，確認折扣再算。開啟兩個編輯入口造成版本衝突，分別驗證載入、套用及另存，最後確認正式文件與收款結果相符。可執行案例集中於 [tests/workflows.test.ts](../../tests/workflows.test.ts)。
+
+## 就地建檔、採購與欄位設定
+
+文件工具列提供 New Part、New Labor、Order Parts。手動零件列的 Save to Inventory 先保存目前草稿，再開啟建檔視窗，建立成功後把目錄參照與完整工料寫回同份草稿。New Labor 使用服務的 Hourly／Fixed 計價方式。尚未修改的預設空白工資列會在選取客戶後套用該客戶工資覆寫值，使用者已修改的列保留目前內容。
+
+Order Parts 使用供應商搜尋、購物車、Review 及 Create PO，建立 mock 採購後將明細帶回文件草稿。callback 等待草稿保存成功才關閉，重試沿用已完成的採購結果。
+
+Column Settings 可依使用者保存工料欄位顯示，包含 Unit、Taxable 與逐列稅率。模板指定使用文件 `expectedVersion`，成功會增加版本並更新時間，其他已開啟的舊編輯器會進入既有衝突恢復流程。
+
+新介面入口為 [document-catalog-dialog.tsx](../../components/document-catalog-dialog.tsx)、[document-column-settings.tsx](../../components/document-column-settings.tsx) 及 [document-editor.tsx](../../components/document-editor.tsx)。

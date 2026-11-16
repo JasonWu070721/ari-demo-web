@@ -3,6 +3,8 @@ import { vehicleOdometerUnit } from "@/lib/odometer";
 
 import { ProcurementDialog } from "./procurement-dialog";
 import { InventoryParts } from "./inventory-parts";
+import { InventoryLabor } from "./inventory-labor";
+import { CannedJobs } from "./canned-jobs";
 import Link from "next/link";
 
 import { useState } from "react";
@@ -172,6 +174,7 @@ function CoreDirectory({
         columns={columns}
         initialColumns={initialColumns}
         deleteResource={resource}
+        quickBooksResource={resource === "customers" ? "customers" : undefined}
         dateValue={resource === "customers" ? (r) => r.createdAt : undefined}
         onOpen={(row) => inspect(kind, row.id)}
         onEdit={(row) => setModal({ type: "edit-core", resource, id: row.id })}
@@ -263,6 +266,10 @@ export function Inventory() {
       </div>
       {tab === "Parts" ? (
         <InventoryParts />
+      ) : tab === "Labor" ? (
+        <InventoryLabor />
+      ) : tab === "Canned Jobs" ? (
+        <CannedJobs />
       ) : (
         <ResourcePage
           key={tab}

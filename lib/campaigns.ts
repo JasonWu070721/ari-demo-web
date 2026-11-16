@@ -1,3 +1,4 @@
+import { emailAddresses } from "./email-addresses";
 import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
 import { escapeHtml } from "./templates";
@@ -62,7 +63,15 @@ export function validateContacts(
         phone: "",
       },
   );
-  for (const contact of selected) {
+  const deliveries = selected.flatMap((contact) =>
+    record.type === "SMS"
+      ? [contact]
+      : (emailAddresses(contact.email).length
+          ? emailAddresses(contact.email)
+          : [""]
+        ).map((email) => ({ ...contact, email })),
+  );
+  for (const contact of deliveries) {
     let address =
       record.type === "SMS"
         ? contact.phone.replace(/[\s()-]/g, "")

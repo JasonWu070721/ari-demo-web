@@ -28,9 +28,27 @@ export interface DashboardOptions {
   appointments: string;
   reminders: string;
 }
+export interface DashboardMonth {
+  month: string;
+  estimates: number;
+  invoices: number;
+  total: number;
+  paid: number;
+  existingCustomers: number;
+  newCustomers: number;
+  existingVehicles: number;
+  newVehicles: number;
+}
 export interface DashboardData {
   from: string;
   to: string;
+  monthly: DashboardMonth[];
+  profitBreakdown: {
+    parts: number;
+    labor: number;
+    discounts: number;
+    net: number;
+  };
   counts: {
     estimates: number;
     invoices: number;
@@ -124,9 +142,97 @@ export function buildDashboard(
     buildReport(db, profitQuery).summary.find(
       (row) => row.label === "Net profit",
     )?.value || 0;
+  const vehicleCreatedAt = (row: Database["vehicles"][number]) =>
+    dateOnly(
+      row.createdAt ||
+        db.customers.find((customer) => customer.id === row.customerId)
+          ?.createdAt ||
+        db.today,
+    );
+  const monthly = Array.from(
+    { length: options.months },
+    (_, index): DashboardMonth => {
+      const start = localDate(
+        new Date(
+          now.getFullYear(),
+          now.getMonth() - options.months + 1 + index,
+          1,
+        ),
+      );
+      const end = localDate(
+        new Date(
+          now.getFullYear(),
+          now.getMonth() - options.months + 2 + index,
+          0,
+        ),
+      );
+      const monthInvoices = invoices.filter(
+        (row) =>
+          dateOnly(row.createdAt) >= start && dateOnly(row.createdAt) <= end,
+      );
+      const billed = monthInvoices.filter((row) => row.kind === "Invoice");
+      return {
+        month: start.slice(0, 7),
+        estimates: monthInvoices.filter((row) => row.kind === "Estimate")
+          .length,
+        invoices: billed.length,
+        total: roundMoney(billed.reduce((sum, row) => sum + row.total, 0)),
+        paid: roundMoney(billed.reduce((sum, row) => sum + row.paid, 0)),
+        existingCustomers: db.customers.filter(
+          (row) => dateOnly(row.createdAt) < start,
+        ).length,
+        newCustomers: db.customers.filter(
+          (row) =>
+            dateOnly(row.createdAt) >= start &&
+            dateOnly(row.createdAt) <= end &&
+            dateOnly(row.createdAt) <= to,
+        ).length,
+        existingVehicles: db.vehicles.filter(
+          (row) => vehicleCreatedAt(row) < start,
+        ).length,
+        newVehicles: db.vehicles.filter(
+          (row) =>
+            vehicleCreatedAt(row) >= start &&
+            vehicleCreatedAt(row) <= end &&
+            vehicleCreatedAt(row) <= to,
+        ).length,
+      };
+    },
+  );
+  const profitInvoices = db.invoices.filter(
+    (row) =>
+      row.kind === "Invoice" &&
+      !row.archived &&
+      !excludedInvoiceStatuses.includes(row.status) &&
+      within(row.createdAt, options.profit),
+  );
+  const itemProfit = (type: "Part" | "Labor") =>
+    roundMoney(
+      profitInvoices.reduce(
+        (sum, invoice) =>
+          sum +
+          invoice.items
+            .filter((item) => item.type === type && !item.declined)
+            .reduce(
+              (subtotal, item) =>
+                subtotal + (item.price - (item.cost || 0)) * item.quantity,
+              0,
+            ),
+        0,
+      ),
+    );
   return {
     from,
     to,
+    monthly,
+    profitBreakdown: {
+      parts: itemProfit("Part"),
+      labor: itemProfit("Labor"),
+      discounts: roundMoney(
+        profitInvoices.reduce((sum, row) => sum + Number(row.discount || 0), 0),
+      ),
+      net: profit,
+    },
     counts: {
       estimates: invoices.filter((row) => row.kind === "Estimate").length,
       invoices: invoices.filter((row) => row.kind === "Invoice").length,

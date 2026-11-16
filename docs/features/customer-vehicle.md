@@ -4,7 +4,7 @@
 
 ## 入口與資料
 
-`/customers/` 及 `/vehicles/` 提供搜尋、欄位、排序、篩選、CSV 與新增／編輯。客戶以 `customerId` 關聯車輛、工單、帳單、預約、提醒、檢查、評價及對話。車輛屬於一位客戶，文件 handler 驗證車輛與客戶配對。
+`/customers/` 及 `/vehicles/` 提供搜尋、欄位、排序、篩選、CSV／Excel 與新增／編輯。客戶以 `customerId` 關聯車輛、工單、帳單、預約、提醒、檢查、評價及對話。車輛屬於一位客戶，文件 handler 驗證車輛與客戶配對。
 
 | 範圍 | 可編輯內容 | 實作來源 |
 | --- | --- | --- |
@@ -45,4 +45,12 @@
 3. 使用抵用金部分付款、退款、刪除與還原，確認台帳與餘額相符。
 4. 切換車輛單位後檢查提醒、診斷與新文件，並確認舊正式文件仍能重現其里程快照。
 
-深層輔助欄位與原站詳情版型的剩餘差異見 [已知缺口](../known-gaps.md)。
+原站視覺比對與驗證範圍見 [已知缺口](../known-gaps.md)。
+
+## 四分頁與表單輔助
+
+客戶詳情提供 Contact Information、Invoices & Estimates、Vehicles、Appointments。帳單表列出文件編號、類型、狀態、日期、車輛、車牌、總額、已付、餘額、利潤及操作，並顯示金額彙總。各列支援開啟、編輯、收款與狀態操作，Total billed 與詳情中心採相同的 Voided 排除規則。
+
+客戶表單支援多 email，以逗號分隔，保存時逐一驗證。行銷 email 展開成個別收件地址，SMS 仍以客戶電話為收件資料。付款條件包含 Due on Receipt、Net 7／10／15／30／45／60／90。
+
+Import Contacts、Scan ID、地址座標、GPS、導航及撥號採示範資料預覽與 Apply 流程。車輛提供 VIN／車牌掃描、圖片擷取、解析及 Vehicle Selector。輔助工具回傳繁中假資料，欄位套用後仍可手動校對，再由原表單儲存。程式入口為 [record-assistants.tsx](../../components/record-assistants.tsx)、[record-assists.ts](../../lib/record-assists.ts) 及 [crm-assist-handlers.ts](../../mocks/crm-assist-handlers.ts)。

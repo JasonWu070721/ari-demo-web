@@ -22,13 +22,17 @@ import { ServiceSticker } from "./service-sticker";
 import { NotificationCenter } from "./notification-center";
 import { DocumentPreview } from "./template-preview";
 
-function ReminderEditor({
+export function ReminderEditor({
   record,
   initialVehicleId = "",
+  initialWorkOrderId = "",
+  initialName = "",
   onClose,
 }: {
   record?: DemoRecord;
   initialVehicleId?: string;
+  initialWorkOrderId?: string;
+  initialName?: string;
   onClose: () => void;
 }) {
   const { db, reload, notify } = useWorkspace();
@@ -50,7 +54,7 @@ function ReminderEditor({
   );
   const [query, setQuery] = useState("");
   const [fields, setFields] = useState({
-    name: String(record?.name || reminderServices[0]),
+    name: String(record?.name || initialName || reminderServices[0]),
     serviceDate: String(record?.serviceDate || localDate()),
     serviceOdometer: Number(
       record?.serviceOdometer ?? initialVehicle?.mileage ?? 0,
@@ -103,6 +107,7 @@ function ReminderEditor({
               body: JSON.stringify({
                 ...fields,
                 vehicleId,
+                workOrderId: String(record?.workOrderId || initialWorkOrderId),
                 expectedVersion: record?.version || 1,
                 requestId: requestId.current,
               }),
@@ -129,6 +134,7 @@ function ReminderEditor({
           <Field label={t("Vehicle")}>
             <select
               required
+              disabled={Boolean(record?.workOrderId || initialWorkOrderId)}
               value={vehicleId}
               onChange={(event) => {
                 const row = db.vehicles.find(

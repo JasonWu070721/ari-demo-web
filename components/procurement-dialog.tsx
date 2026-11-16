@@ -19,8 +19,11 @@ export function ProcurementDialog({
   workOrderId = "",
 }: {
   onClose: () => void;
-  onComplete?: (records: DemoRecord[]) => void;
-  onSelect?: (vendorId: string, items: AccountingLine[]) => void;
+  onComplete?: (records: DemoRecord[]) => void | Promise<void>;
+  onSelect?: (
+    vendorId: string,
+    items: AccountingLine[],
+  ) => void | Promise<void>;
   vendorId?: string;
   workOrderId?: string;
 }) {
@@ -298,7 +301,7 @@ export function ProcurementDialog({
                   }),
                 });
                 await reload();
-                onSelect(prepared.vendorId, prepared.items);
+                await onSelect(prepared.vendorId, prepared.items);
                 onClose();
                 return;
               }
@@ -317,7 +320,7 @@ export function ProcurementDialog({
               });
               await reload();
               notify("Purchase orders created.");
-              onComplete?.(records);
+              await onComplete?.(records);
               onClose();
             } catch (error) {
               setError(

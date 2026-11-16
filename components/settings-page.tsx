@@ -49,6 +49,14 @@ import {
   type ResourceKey,
 } from "@/lib/replica";
 import { preferencePanels, settingsNavigation } from "@/lib/settings";
+import {
+  importCsvRecords,
+  importExample,
+  maxImportRecords,
+  partsImportExample,
+  partsImportHeaders,
+} from "@/lib/import-format";
+import { trashExpiresAt } from "@/lib/trash";
 import { parseCsv } from "@/lib/csv";
 import { useI18n } from "./i18n-provider";
 import { useWorkspace } from "./workspace-provider";
@@ -95,8 +103,18 @@ function PreferenceForm({ panel }: { panel: string }) {
   return (
     <section className="panel preference-panel">
       <h2>{t(definition.title)}</h2>
-      {panel === "reviews" && <div className="review-setting-preview"><h3>{String(values.reviewHeadline||"")}</h3><p>{String(values.reviewMessage||"")}</p><p>{t("Rating")} · 5 / 5</p></div>}
-      {panel === "listing" && <Link className="button" href="/booking/?listing=1">{t("Preview public listing")}</Link>}
+      {panel === "reviews" && (
+        <div className="review-setting-preview">
+          <h3>{String(values.reviewHeadline || "")}</h3>
+          <p>{String(values.reviewMessage || "")}</p>
+          <p>{t("Rating")} · 5 / 5</p>
+        </div>
+      )}
+      {panel === "listing" && (
+        <Link className="button" href="/booking/?listing=1">
+          {t("Preview public listing")}
+        </Link>
+      )}
       {panel === "preferences" && (
         <div className="preference-language">
           <Field label={t("Interface language")}>
@@ -363,7 +381,7 @@ function IntegrationsPanel({ payments = false }: { payments?: boolean }) {
 }
 
 function ImportPanel() {
-  const { reload, notify } = useWorkspace();
+  const { db, reload, notify } = useWorkspace();
   const { t, downloadCsv } = useI18n();
   const [resource, setResource] = useState("customers");
   const [source, setSource] = useState("");
@@ -382,8 +400,26 @@ function ImportPanel() {
     parseError = e instanceof Error ? e.message : "Invalid CSV.";
   }
   const headers = parsed[0] ?? [];
-  const required = fields.filter((f) => f.required).map((f) => f.key);
-  const missing = required.filter((key) => !headers.includes(key));
+  const templateHeaders =
+    resource === "parts"
+      ? partsImportHeaders
+      : fields.map((field) => field.key);
+  const example =
+    resource === "parts"
+      ? partsImportExample
+      : importExample(db, resource, fields);
+  let records: Record<string, string>[] = [];
+  try {
+    records = importCsvRecords(resource, parsed);
+  } catch (error) {
+    parseError = (error as Error).message;
+  }
+  const importedHeaders =
+    resource === "parts" && headers.includes("id") && !headers.includes("sku")
+      ? partsImportHeaders
+      : fields.filter((field) => field.required).map((field) => field.key);
+  const missing = importedHeaders.filter((key) => !headers.includes(key));
+  const tooMany = records.length > maxImportRecords;
   return (
     <section className="panel import-panel">
       <h2>{t("Import data")}</h2>
@@ -417,8 +453,8 @@ function ImportPanel() {
           onClick={() =>
             downloadCsv(
               `ari-${resource}-import-template.csv`,
-              fields.map((f) => f.key),
-              [],
+              templateHeaders,
+              [example],
             )
           }
         >
@@ -426,6 +462,23 @@ function ImportPanel() {
           {t("Download CSV template")}
         </button>
       </div>
+      <section className="import-format-help" aria-label={t("CSV format")}>
+        <p>
+          {t(
+            "Use UTF-8 CSV, comma-separated columns and double quotes around text containing commas. Use decimal numbers without thousands separators. Maximum 500 records per file.",
+          )}
+        </p>
+        <p>{t("Column order")}</p>
+        <code>{templateHeaders.join(",")}</code>
+        <details>
+          <summary>{t("Example row")}</summary>
+          <pre>
+            {example
+              .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+              .join(",")}
+          </pre>
+        </details>
+      </section>
       <label className="file-drop">
         <Upload size={24} />
         <strong>{t("Choose a CSV file")}</strong>
@@ -446,9 +499,14 @@ function ImportPanel() {
           }}
         />
       </label>
-      {missing.length > 0 && (
+      {source && missing.length > 0 && (
         <p role="alert" className="form-error">
           {t("Missing required columns")} {missing.join(", ")}
+        </p>
+      )}
+      {tooMany && (
+        <p role="alert" className="form-error">
+          {t("A CSV file can contain at most 500 records.")}
         </p>
       )}
       {(error || parseError) && (
@@ -490,23 +548,20 @@ function ImportPanel() {
             busy ||
             parsed.length < 2 ||
             missing.length > 0 ||
-            Boolean(parseError)
+            Boolean(parseError) ||
+            tooMany
           }
           onClick={async () => {
             setBusy(true);
             setError("");
             try {
+              if (records.length > maxImportRecords)
+                throw new Error("A CSV file can contain at most 500 records.");
               const result = await api<{ imported: number }>("/import", {
                 method: "POST",
                 body: JSON.stringify({
                   resource,
-                  rows: parsed
-                    .slice(1)
-                    .map((row) =>
-                      Object.fromEntries(
-                        headers.map((key, index) => [key, row[index] ?? ""]),
-                      ),
-                    ),
+                  rows: records,
                 }),
               });
               await reload();
@@ -533,6 +588,8 @@ function ImportPanel() {
 function RecycleBin() {
   const { db, reload, notify } = useWorkspace();
   const { t } = useI18n();
+  const { session } = useSession();
+  const canDelete = hasAccess(session, "Settings", "Edit");
   const [removeId, setRemoveId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -540,6 +597,7 @@ function RecycleBin() {
     id: entry.id,
     createdAt: entry.deletedAt,
     resource: entry.resource,
+    expiresAt: trashExpiresAt(entry.deletedAt),
     name: String(
       entry.record.name ??
         entry.record.title ??
@@ -557,10 +615,32 @@ function RecycleBin() {
       value: (r) => r.createdAt,
       kind: "date",
     },
+    {
+      key: "expiresAt",
+      label: "Expires",
+      value: (row) => String(row.expiresAt),
+      kind: "date",
+    },
   ];
   return (
     <div>
-      <PageHeading title="Recycle Bin" description="" />
+      <PageHeading
+        title="Recycle Bin"
+        description="Records remain in the recycle bin for 7 days."
+      >
+        {canDelete && (
+          <button
+            className="button danger-outline"
+            disabled={busy || !rows.length}
+            onClick={() => {
+              setError("");
+              setRemoveId("all");
+            }}
+          >
+            {t("Empty Trash")}
+          </button>
+        )}
+      </PageHeading>
       {error && (
         <p className="form-error" role="alert">
           {t(error)}
@@ -597,9 +677,12 @@ function RecycleBin() {
             </button>
             <button
               className="icon-button"
-              disabled={busy}
+              disabled={busy || !canDelete}
               aria-label={t("Delete permanently")}
-              onClick={() => setRemoveId(row.id)}
+              onClick={() => {
+                setError("");
+                setRemoveId(row.id);
+              }}
             >
               <Trash2 size={14} />
             </button>
@@ -607,10 +690,24 @@ function RecycleBin() {
         )}
       />
       {removeId && (
-        <Dialog title="Delete permanently?" onClose={() => setRemoveId("")}>
+        <Dialog
+          title={
+            removeId === "all" ? "Empty recycle bin?" : "Delete permanently?"
+          }
+          onClose={() => setRemoveId("")}
+        >
           <div className="dialog-body">
+            {error && (
+              <p role="alert" className="form-error">
+                {t(error)}
+              </p>
+            )}
             <p>
-              {t("This removes the selected record from the demo recycle bin.")}
+              {t(
+                removeId === "all"
+                  ? "Permanently remove all records from the recycle bin?"
+                  : "This removes the selected record from the demo recycle bin.",
+              )}
             </p>
           </div>
           <div className="dialog-footer">
@@ -627,10 +724,17 @@ function RecycleBin() {
               onClick={async () => {
                 setBusy(true);
                 try {
-                  await api(`/trash/${removeId}`, { method: "DELETE" });
+                  await api(
+                    removeId === "all" ? "/trash" : `/trash/${removeId}`,
+                    { method: "DELETE" },
+                  );
                   await reload();
                   setRemoveId("");
-                  notify("Record deleted.");
+                  notify(
+                    removeId === "all"
+                      ? "Recycle bin emptied."
+                      : "Record deleted.",
+                  );
                 } catch {
                   setError("Could not save changes.");
                 } finally {
@@ -638,7 +742,7 @@ function RecycleBin() {
                 }
               }}
             >
-              {t("Delete permanently")}
+              {t(removeId === "all" ? "Empty Trash" : "Delete permanently")}
             </button>
           </div>
         </Dialog>
@@ -754,7 +858,13 @@ function SettingsPageContent({ profile }: { profile: boolean }) {
             <InspectionTemplateManager />
           ) : selected === "shop" ? (
             <ShopSettings embedded />
-          ) : ["booking", "calendar", "services", "bookingForm", "confirmations"].includes(selected) ? (
+          ) : [
+              "booking",
+              "calendar",
+              "services",
+              "bookingForm",
+              "confirmations",
+            ].includes(selected) ? (
             <BookingSettings key={selected} panel={selected} />
           ) : resourcePanels[selected] ? (
             <ResourcePage

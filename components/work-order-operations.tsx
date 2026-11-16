@@ -1,4 +1,5 @@
 "use client";
+import { ReminderEditor } from "./service-reminders-workspace";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -1064,17 +1065,11 @@ export function WorkOrderOperations({
         />
       )}
       {dialog === "reminder" && (
-        <RecordForm
-          title="Create service reminder"
-          fields={resources.reminders.fields}
-          initial={{
-            customerId: order.customerId,
-            vehicleId: order.vehicleId,
-            name: order.title,
-            status: "Scheduled",
-          }}
+        <ReminderEditor
+          initialVehicleId={order.vehicleId}
+          initialWorkOrderId={order.id}
+          initialName={order.title}
           onClose={() => setDialog("")}
-          onSave={(values) => saveRelated("reminders", values)}
         />
       )}
       {dialog === "inspection" && (

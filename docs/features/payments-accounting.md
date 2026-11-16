@@ -72,3 +72,13 @@ Purchase order 可進入驗收並變成 Received，流程見 [庫存與採購](i
 ## 驗收案例
 
 先以同一客戶兩張帳單合併付款，檢查分攤、版本與共用收據。再測 Warranty／Special Order 保留、作廢帳單拒收、Pending 確認、部分退款、全額退款、回收還原及較舊付款日期還原。收據可同時比對原始快照與目前淨額。
+
+## 付款選取、既有交易編輯與操作
+
+付款表單的 Select Invoices 具有狀態、搜尋、日期、欄位、排序及多張選取，既有分攤回填至主表單。Check 顯示支票號碼，Card 顯示卡別及末四碼。
+
+付款列表的 Edit 開啟專用編輯器，修正金額、日期、方式、備註及參考欄位。API 使用 `expectedVersion` 與 requestId，重新計算原帳單淨已付、狀態、日期、抵用金及收據版本。新交易使用保存的費用政策重算同筆交易分攤，固定費依政策群組計算一次。已退款交易保留原付款方式及終端機，已結束或分期交易的可編輯範圍由 handler 驗證。
+
+Status、Process Online、Send to QuickBooks、Send SMS 皆有 mock 動作、處理／錯誤訊息與活動紀錄。線上付款須連接主要示範 provider，QuickBooks 需示範連線。批次 QuickBooks 依付款 Edit 權限同步傳入 ID，回傳筆數與來源。
+
+收據顯示目前版本及歷史更正，歷史保留原分攤和更正原因。程式入口為 [payment-editor.tsx](../../components/payment-editor.tsx)、[payment-invoice-selector.tsx](../../components/payment-invoice-selector.tsx)、[payment-edit-handlers.ts](../../mocks/payment-edit-handlers.ts)、[payment-operations.ts](../../lib/payment-operations.ts)。

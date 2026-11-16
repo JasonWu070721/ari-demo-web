@@ -411,6 +411,7 @@ export function WorkspaceDialogs() {
   if (modal.type === "edit-core")
     return (
       <RecordForm
+        resource={modal.resource}
         key={`${modal.resource}-${modal.id}`}
         title={t(modal.id ? "Edit record" : "New record")}
         fields={coreFields[modal.resource].map((field) =>

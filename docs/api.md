@@ -130,3 +130,23 @@
 `POST /delete-records` 使用 `{ "resource": "payments", "ids": ["payment-example"] }`。刪除與還原會執行領域約束，包含已收款帳單、關聯資料、庫存成本、抵用金及工時衝突。
 
 `PATCH /preferences` 保存業務偏好，booking／workflow／tax／POS／整合另有專用驗證。可用路由、HTTP method 與來源位置逐一列於 [api-routes.md](api-routes.md)。
+
+## 深層介面與補充合約
+
+| 操作 | Payload 與結果 |
+| --- | --- |
+| `PATCH /templates/assignment/:kind/:id` | `{ templateId, expectedVersion, requestId? }`，提升文件版本，回傳文件，過期 409 |
+| `POST /document-catalog/:resource` | parts／services 欄位與 requestId，Inventory.Create，建立後回傳目錄項目，重送回傳原項目 |
+| `GET /crm-assists/:resource/samples?tool=...` | customers／vehicles 的繁中候選假資料 |
+| `POST /crm-assists/:resource/lookup` | `{ tool, sampleId?, input?, imageName?, values? }`，回傳待確認的 values／details |
+| `GET /inventory/services/catalog` | 預設服務與匯入識別 |
+| `POST /inventory/services/import` | `{ ids, requestId }`，多選匯入，需 Inventory.Create |
+| `POST /inventory/packages`、`PATCH /inventory/packages/:id` | name、items[]、priceMode、price，編輯加 expectedVersion，詳見 handler |
+| `PATCH /payments/:id` | `{ amount, method, createdAt, notes, checkNumber?, cardLast4?, cardBrand?, terminalId?, expectedVersion, requestId }`，原子更正帳單與收據 |
+| `POST /payments/:id/actions` | `{ action, expectedVersion, requestId, outcome? }`，action 為 check-status／process-online／quickbooks／sms |
+| `POST /integrations/QuickBooks/sync` | `{ resource: 'customers'／'payments', ids: [...] }`，該模組 Edit，回傳 records／resource／ids |
+| `POST /reminders`、`PATCH /reminders/:id` | canonical 提醒欄位，可帶 workOrderId，編輯加 expectedVersion |
+| `POST /inspection-templates`、`PATCH /inspection-templates/:id` | 原 categories 加 appearance 外觀物件，編輯加 expectedVersion |
+| `DELETE /trash` | 清空目前有效回收桶，Settings.Edit，回傳 deleted |
+
+CarMD `/carmd/report` 回傳車輛、VIN、里程、單位與 section 識別。ProDemand 目錄與轉入會驗證示範連線。`POST /import` 在任何建檔前拒絕第 501 筆資料。
