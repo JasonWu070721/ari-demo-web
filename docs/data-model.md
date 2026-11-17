@@ -115,4 +115,6 @@
 
 工時以 LineItem.hours 為優先，舊資料回退 quantity。Fixed 模式的 quantity／price 仍決定計費，hours／rate 分別供排程、工時預算及模板顯示。工資 task 依 item ID 配對，舊名稱配對僅用於工單明細與 task 名稱各自唯一的情況。
 
+舊複製工單的同名工資若缺少正確 ID 對照，活動顯示 Unassigned，可在 Activities 逐筆重新指派。缺少對照的項目保留原 task 資料，新增明確 ID 的指派後即可正常追蹤。
+
 文件時間輸入保留秒及毫秒。表單值對應既有時間時保存原時間字串，API 明確指定的新時間沿用原合約格式。付款收據修訂另保存修訂前 transactionId，分次 POS 的合併收據列出各次實際交易編號。

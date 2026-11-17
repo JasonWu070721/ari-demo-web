@@ -60,15 +60,9 @@ export function timeActivities(db: Database): TimeActivity[] {
         .flatMap((item) => {
           const task = taskForItem(order, item, jobTasks(db, order));
           if (task?.done) return [];
-          const employee =
-            db.replica.records.employees.find(
-              (employee) => employee.id === task?.employeeId,
-            ) ||
-            (task
-              ? undefined
-              : db.replica.records.employees.find((employee) =>
-                  order.technician.split("、").includes(String(employee.name)),
-                ));
+          const employee = db.replica.records.employees.find(
+            (employee) => employee.id === task?.employeeId,
+          );
           return [
             {
               id: `job:${order.id}:${item.id}`,

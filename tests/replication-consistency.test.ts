@@ -194,10 +194,14 @@ test("customer tax defaults restore after exemption while manual and legacy exem
     assert.equal(invoice.total, 1050);
     assert.equal(invoice.items[0].taxableSource, "Default");
     regular.taxExempt = true;
-    const preserved = await call<Invoice>(`/editor/invoices/${invoice.id}`, "PATCH", {
-      notes: "客戶預設變更後僅修改備註",
-      expectedVersion: invoice.version || 1,
-    });
+    const preserved = await call<Invoice>(
+      `/editor/invoices/${invoice.id}`,
+      "PATCH",
+      {
+        notes: "客戶預設變更後僅修改備註",
+        expectedVersion: invoice.version || 1,
+      },
+    );
     assert.equal(preserved.total, 1050);
     regular.taxExempt = false;
     const inheritedLegacy = inheritLineTaxSource(db, legacy, exempt.id);
@@ -341,6 +345,33 @@ test("same-name labor retains individual assignments and remaining activities af
   assert.deepEqual(
     afterUnassign.tasks?.map((row) => row.employeeId),
     ["employees-1", ""],
+  );
+  afterUnassign.tasks = tasks.map((task) => ({
+    ...task,
+    id: crypto.randomUUID(),
+  }));
+  afterUnassign.technician = "陳大偉、李明哲";
+  const legacy = await call<typeof overview>("/time-tracking/overview");
+  assert.deepEqual(
+    legacy.activities
+      .filter((row) => row.workOrderId === copy.id)
+      .map((row) => row.employeeId),
+    ["", ""],
+  );
+  await call(
+    `/time-tracking/activities/${encodeURIComponent(activityId)}`,
+    "PATCH",
+    {
+      employeeId: "employees-2",
+      expectedVersion: afterUnassign.taskVersion || 0,
+    },
+  );
+  const repaired = await call<typeof overview>("/time-tracking/overview");
+  assert.deepEqual(
+    repaired.activities
+      .filter((row) => row.workOrderId === copy.id)
+      .map((row) => row.employeeId),
+    ["", "employees-2"],
   );
 });
 
