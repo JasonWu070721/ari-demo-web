@@ -694,7 +694,20 @@ export function LeadsWorkspace() {
                   {selected.status !== "Converted" && (
                     <button
                       className="button primary"
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        (!hasAccess(session, "Customers", "Create") &&
+                          !db.customers.some(
+                            (customer) =>
+                              customer.id === selected.customerId ||
+                              (String(selected.phone || "").replace(
+                                /\D/g,
+                                "",
+                              ) &&
+                                customer.phone.replace(/\D/g, "") ===
+                                  String(selected.phone).replace(/\D/g, "")),
+                          ))
+                      }
                       onClick={async () => {
                         setBusy(true);
                         setError("");
@@ -732,6 +745,8 @@ export function LeadsWorkspace() {
 interface SessionRow {
   id: string;
   name: string;
+  role: string;
+  activityOn: string;
   createdAt: string;
   lastActiveAt: string;
   endedAt?: string;
@@ -739,7 +754,7 @@ interface SessionRow {
   current: boolean;
 }
 export function ActivityWorkspace() {
-  const { db, reload } = useWorkspace();
+  const { db, reload, notify } = useWorkspace();
   const { session } = useSession();
   const { t, dateLabel } = useI18n();
   const [tab, setTab] = useState("Team Activity"),
@@ -747,6 +762,8 @@ export function ActivityWorkspace() {
   const [logout, setLogout] = useState<SessionRow>(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [comment, setComment] = useState("");
+  const commentRequest = useRef(crypto.randomUUID());
   const {
     data: sessions,
     error: sessionsError,
@@ -790,6 +807,8 @@ export function ActivityWorkspace() {
                 <tr>
                   {[
                     "User",
+                    "Role",
+                    "Activity On",
                     "Signed in",
                     "Last active",
                     "Status",
@@ -806,6 +825,8 @@ export function ActivityWorkspace() {
                       {row.name}{" "}
                       {row.current && <small>{t("This session")}</small>}
                     </td>
+                    <td>{t(row.role)}</td>
+                    <td>{t(row.activityOn)}</td>
                     <td>
                       {dateLabel(row.createdAt, {
                         dateStyle: "short",
@@ -901,6 +922,64 @@ export function ActivityWorkspace() {
           ]}
           onOpen={setSelected}
         />
+      )}
+      {tab === "Team Activity" && hasAccess(session, "Settings", "Edit") && (
+        <form
+          className="panel dialog-body"
+          method="post"
+          action="/api/v1/activity/comments"
+          aria-label={t("Team comment")}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            setBusy(true);
+            setError("");
+            try {
+              await api("/activity/comments", {
+                method: "POST",
+                body: JSON.stringify({
+                  text: comment,
+                  requestId: commentRequest.current,
+                }),
+              });
+              commentRequest.current = crypto.randomUUID();
+              setComment("");
+              form.reset();
+              await reload();
+              notify("Comment saved.");
+            } catch (error) {
+              setError((error as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <Field label={t("Comment")}>
+            <textarea
+              name="comment"
+              value={comment}
+              rows={3}
+              required
+              maxLength={4000}
+              disabled={busy}
+              placeholder={t("Type a message")}
+              onChange={(event) => {
+                setComment(event.target.value);
+                commentRequest.current = crypto.randomUUID();
+              }}
+            />
+          </Field>
+          <div className="record-actions">
+            <button className="button primary" type="submit" disabled={busy}>
+              {t(busy ? "Saving…" : "Save")}
+            </button>
+          </div>
+          {error && (
+            <p role="alert" className="form-error">
+              {t(error)}
+            </p>
+          )}
+        </form>
       )}
       {selected && (
         <Dialog title="Activity details" onClose={() => setSelected(undefined)}>

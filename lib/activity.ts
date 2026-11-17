@@ -8,6 +8,7 @@ export interface DemoUserSession {
   lastActiveAt?: string;
   endedAt?: string;
   endedBy?: string;
+  activityOn?: string;
 }
 export function addActivity(
   db: Database,
@@ -23,7 +24,7 @@ export function addActivity(
     details?: string;
   },
 ) {
-  db.replica.records.activity.unshift({
+  const row = {
     id: `activity-${crypto.randomUUID()}`,
     createdAt: new Date().toISOString(),
     user: values.user || db.settings.owner,
@@ -41,5 +42,7 @@ export function addActivity(
     referenceId: values.referenceId || "",
     referenceKind: values.referenceKind || "",
     details: values.details || "",
-  });
+  };
+  db.replica.records.activity.unshift(row);
+  return row;
 }

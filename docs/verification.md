@@ -143,3 +143,37 @@ npm run build
 應用程式 pageerror 為 0。測試版本衝突與斷線前置條件時，預期的 HTTP 409 可在瀏覽器 console 出現，相關操作有對應錯誤回饋。QR 列印驗證呼叫與內容，紙本輸出由瀏覽器及印表機執行。
 
 本輪命令結果為 `npm test` 67 項通過、TypeScript 通過、應用程式 ESLint 通過、`git diff --check` 通過，以及 Next.js 靜態建置輸出 36 項。完整 `npm run lint` exit 0，93 項既有警告皆來自 `.agents/skills/impeccable` 工具。API 目錄為 168 筆路由宣告、31 個 handler 檔案，19 份 docs 文件均由索引連結。
+
+## Schema 13 跨模組驗證
+
+新增 [replication-consistency.test.ts](../tests/replication-consistency.test.ts) 的 17 項回歸，連同既有案例合計 84 項。完整 `npm test` 已通過 84 項，TypeScript 檢查通過。靜態建置成功產生 36 項頁面與資源。API 目錄目前為 163 個 HTTP handler 宣告，展開 169 筆路由條目，涵蓋 31 個來源檔案。
+
+| 範圍 | 可重現驗證 |
+| --- | --- |
+| 工單轉單 | 正確編號／模板、關聯及重試、限用優惠沿用 |
+| 稅額與財務 | 客戶免稅切換、Manual／Default、舊資料推定、主清單應收及拒絕明細利潤 |
+| 工時 | 同名工資逐列指派與完成、Activities 改派、複製 ID 對照、Fixed hours |
+| 通知 | 提前天數／內容重排、舊 HTML 失效、Failed 明確重試、Sent 快照、確認通知穩定 |
+| 關聯 | 採購來源刪除阻擋、分期付款歷史保護、作廢發票前置檢查 |
+| POS | 待付款刷卡、拒絕／取消／斷線、費用、收據編號及合併收據、重試單次入帳 |
+| Activity 與權限 | 留言驗證及去重、角色／平台、Leads 新客戶權限 |
+| 模板與匯出 | 零里程、固定工資欄位、時間精度、作廢資料排除與狀態欄 |
+| 編輯並行 | 會計／分期版本衝突及成功回應遺失重試 |
+
+本輪 Browser plugin 不可用，使用 Playwright MCP 與 production 靜態輸出驗收。介面初次進入使用繁中，另驗證英文、桌面與手機尺寸。瀏覽器測試資料位於獨立 context，透過 MSW 建立。
+
+### 本輪瀏覽器觀察
+
+| 路徑與操作 | 結果 |
+| --- | --- |
+| 新工單 → Create estimate／Create invoice | 兩者 201，取得各自編號與 Estimate／Invoice 模板 |
+| 新發票免稅客戶 A → 一般客戶 B | 明細從免稅恢復 5%，1,200 元工資儲存為 1,260 元 |
+| 發票清單的作廢／沖銷與拒絕明細 | 應收為零，工資 1,000／成本 100 的有效利潤為 900 |
+| Pending Card → 終端 → Declined → Success → 收據 | 拒絕 422 保留 Pending，成功 200 入帳 500、費用 30、實付 530，收據包含同一 POS 交易編號 |
+| 提醒提前 7 天改 14 天並改名 | 通知排程改至 2027-01-02 09:00，文字與 email HTML 含新名稱 |
+| 同名工資第二列改為 Unassigned | 第一列維持 employees-1，第二列清空，PATCH 200 |
+| Activity 留言與使用者工作階段 | 留言 201、作者正確、成功清空且重設表單驗證狀態，session 顯示角色與 Web |
+| 留言延遲回應 | 儲存期間 textarea 停用，成功後恢復 |
+| 繁中／英文與手機 | 初次繁中、英文可操作，390×844 的頁面寬度為 390，留言與儲存可見 |
+
+瀏覽器 pageerror 為零。POS 模擬拒絕會產生預期的 422 network console 紀錄。桌面與手機截圖保存於本次環境暫存目錄，驗收報告以專案內測試及本節為長期入口。

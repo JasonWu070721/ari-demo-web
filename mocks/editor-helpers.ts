@@ -67,6 +67,8 @@ export function readDocumentItems(
       packagePrice: optionalNumber(raw.packagePrice),
       taxRate: optionalNumber(raw.taxRate, 100),
       taxable: raw.taxable,
+      taxableSource: raw.taxableSource,
+      manualTaxable: raw.manualTaxable,
       taxRateSource: raw.taxRateSource,
       customTaxRate: optionalNumber(raw.customTaxRate, 100),
       ...(raw.type === "Labor"

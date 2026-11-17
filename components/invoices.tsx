@@ -10,6 +10,8 @@ import {
   publicInvoiceStatus,
 } from "@/lib/invoice-status";
 import type { Invoice } from "@/lib/types";
+import { invoiceBalanceDue } from "@/lib/payments";
+import { documentProfit } from "@/lib/document-pricing";
 import { useI18n } from "./i18n-provider";
 import { useWorkspace } from "./workspace-provider";
 import { PageHeading } from "./ui";
@@ -94,17 +96,13 @@ function InvoicesContent({
     {
       key: "balance",
       label: "Balance due",
-      value: (i) => i.total - i.paid,
+      value: invoiceBalanceDue,
       kind: "money",
     },
     {
       key: "profit",
       label: "Profit",
-      value: (i) =>
-        i.items.reduce(
-          (s, item) => s + item.quantity * (item.price - (item.cost ?? 0)),
-          0,
-        ) - (i.discount ?? 0),
+      value: documentProfit,
       kind: "money",
     },
     { key: "dueAt", label: "Due date", value: (i) => i.dueAt, kind: "date" },

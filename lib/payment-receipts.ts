@@ -12,6 +12,7 @@ export interface PaymentReceipt {
     reason: string;
     requestId: string;
     createdAt: string;
+    transactionId?: string;
     entries: PaymentReceipt["entries"];
   }[];
   number: string;
@@ -140,6 +141,7 @@ export function revisePaymentReceipts(
       reason,
       requestId,
       createdAt: receipt.createdAt,
+      transactionId: receipt.transactionId,
       entries: structuredClone(receipt.entries),
     });
     receipt.version = (receipt.version || 1) + 1;
@@ -167,6 +169,12 @@ export function revisePaymentReceipts(
       )
       .filter((date): date is string => Boolean(date));
     if (dates.length && new Set(dates).size === 1) receipt.createdAt = dates[0];
+    const transactions = receipt.entries.map(
+      (entry) =>
+        db.payments.find((payment) => payment.id === entry.paymentId)
+          ?.transactionId || receipt.transactionId,
+    );
+    receipt.transactionId = [...new Set(transactions)].join(" / ");
   }
 }
 export function findPaymentReceipt(db: Database, id: string) {

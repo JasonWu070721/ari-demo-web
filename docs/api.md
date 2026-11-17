@@ -160,3 +160,12 @@ CarMD `/carmd/report` 回傳車輛、VIN、里程、單位與 section 識別。P
 `POST /pos/pair` 要求對應 Square／360Payments 已連線。單筆及批次付款、付款編輯、Pending 確認與 process-online 皆檢查適用的服務商／終端機前置條件。POS 設定可傳 posFeePaidByClient、posFeeLabel、posFeeType（Percent／Fixed）及 posFeeValue，百分比最大 100。
 
 檢查 appearance 新增 textColor／bannerColor（六碼 hex）、logoSize（30～220）及 companyFontSize（14～48）。偏好欄位對應 inspectionTextColor／inspectionBannerColor／inspectionLogoSize／inspectionCompanyFontSize。Profile 的 showPaymentDetails 為布林開關。
+
+## 跨模組修正合約
+
+- `POST /activity/comments` 接受 text 及 requestId。Settings.Edit 可新增，文字長度 1～4,000，首建 201、相同內容重試 200、識別碼內容衝突 409。
+- `GET /activity/sessions` 回傳 role 及 activityOn，此網頁 Demo 的平台為 Web。
+- `POST /payments/:id/actions` 增加 process-pos，要求 Pending Card、terminalId、expectedVersion、requestId，可帶 outcome。斷線回傳 409，模擬拒絕／取消回傳 422，成功保存交易、費用及收據。
+- `PATCH /accounting/documents/:id` 與 `PATCH /financing/applications/:id` 支援編輯 requestId 重試。過期版本及同識別碼不同內容回傳 409。
+- `POST /delete-records` 會檢查採購 documentId 與分期 paymentId，含關聯的批次刪除維持完整資料並回傳 422。
+- 文件工料接受 taxableSource 與 manualTaxable，客戶免稅使有效 taxRate 為零，明細可保留原手動選擇供切換恢復。

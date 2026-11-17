@@ -4,7 +4,7 @@
 
 ## 儲存與版本
 
-核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 12。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
+核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 13。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
 
 | 位置 | 名稱與用途 |
 | --- | --- |
@@ -106,3 +106,13 @@
 採購單的 sourceDraftId／sourceDocumentKind 保存草稿來源，正式提交回填 documentId／workOrderId 及客戶／車輛。Pending 付款保存 provider 與 feePolicy，POS 政策另有 label／paidByClient／percent／fixed。舊交易保留既有費用資料，明確改綁 Pending processor 時重新建立政策。
 
 檢查 appearance 及 appearanceSnapshot 新增 textColor、bannerColor、logoSize、companyFontSize。缺少欄位時由對應檢查偏好提供回退值。工時 Notes 編輯保留原始秒數、毫秒與時區。
+
+## Schema 13 與稅務來源
+
+工料新增 `taxableSource`，Default 表示客戶與店家預設，Manual 表示逐列選擇。`manualTaxable` 保留手動選擇，免稅客戶使有效 taxable 及 taxRate 為零，切回一般客戶時恢復該選擇與 customTaxRate。文件及跨頁草稿保存相同欄位。
+
+升級舊資料時，缺少來源欄位且原客戶為免稅客戶的明細推定為 Default。其他既有免稅列推定為 Manual，保存原結果。舊免稅客戶資料沒有逐列操作歷史，無法還原當時是否另有手動免稅，這項推定用於後續換客戶。遷移本身保留既有金額。
+
+工時以 LineItem.hours 為優先，舊資料回退 quantity。Fixed 模式的 quantity／price 仍決定計費，hours／rate 分別供排程、工時預算及模板顯示。工資 task 依 item ID 配對，舊名稱配對僅用於工單明細與 task 名稱各自唯一的情況。
+
+文件時間輸入保留秒及毫秒。表單值對應既有時間時保存原時間字串，API 明確指定的新時間沿用原合約格式。付款收據修訂另保存修訂前 transactionId，分次 POS 的合併收據列出各次實際交易編號。

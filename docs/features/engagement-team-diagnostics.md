@@ -67,3 +67,15 @@ Labor Guides 的 Reset／Clear 與車輛切換會重設 Parts 子介面的來源
 Time Sheet 的 Current Service 以 invoiceId／workOrderId、laborItemId 或 customActivityId 完整配對。不同文件可使用相同的本地工料 ID，編輯工時時仍能選回正確文件與活動。Leads 提供 This Month、Last Month、This Year、Last Year 及 Custom 期間。
 
 Time Sheet 日期時間輸入保留秒與毫秒。僅修改 Notes 時保留原始時間字串及時區，避免進出時間截至分鐘造成工時變更。明確修改時間時依輸入值保存，工時報表使用同一紀錄重新計算。
+
+## 團隊留言、Session 與名單轉換
+
+Activity 的 Team Activity 提供 Comment 及 Save。留言以目前使用者與角色保存，內容保留繁中輸入，空白及超過 4,000 字會驗證失敗。Settings.Edit 可新增團隊留言，相同 requestId 重試只建立一筆。提交時鎖定文字欄位，失敗時保留內容。User Sessions 另顯示 Role 與 Activity On，此網頁 Demo 的來源為 Web。
+
+Leads 轉換成新客戶另檢查 Customers.Create，連結已存在的客戶沿用原本的 Appointments.Edit。介面與 MSW 使用一致的權限結果。
+
+## 逐列工時與固定計價
+
+工單同名 Labor 以 item ID 分別指派及完成。Time Tracking Activities 的改派、工時活動讀取與 Work assigned 報表共用 exact-ID 優先規則。複製工單會建立新 item ID，task 使用同一對照，原指派保留且完成狀態重設。
+
+Fixed 工資的 hours 作為工時預算，quantity 作為計費次數。舊明細缺少 hours 時沿用 quantity。單一 2 小時、總價 3,000 元的工資顯示 2 小時預算及 1 次計費，模板另讀取其時薪與固定價。

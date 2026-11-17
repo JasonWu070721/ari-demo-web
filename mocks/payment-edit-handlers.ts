@@ -221,14 +221,19 @@ export const paymentEditHandlers = [
       expectedVersion: number;
       requestId: string;
       outcome?: string;
+      terminalId?: string;
     };
     const original = getDatabase().payments.find((row) => row.id === params.id);
     if (!original) return fail("Record not found.", 404);
     if (
       !body.requestId?.trim() ||
-      !["check-status", "process-online", "quickbooks", "sms"].includes(
-        body.action,
-      )
+      ![
+        "check-status",
+        "process-online",
+        "process-pos",
+        "quickbooks",
+        "sms",
+      ].includes(body.action)
     )
       return fail("Choose an action and provide a request identifier.");
     if (original.actionRequests?.includes(body.requestId))
@@ -262,11 +267,20 @@ export const paymentEditHandlers = [
       payment.smsSentAt = now;
       message = "Mock payment SMS saved.";
     }
-    if (body.action === "process-online") {
-      if (payment.status !== "Pending" || payment.method !== "Online Payment")
-        return fail("Choose a pending online payment to process.");
+    if (["process-online", "process-pos"].includes(body.action)) {
+      const pos = body.action === "process-pos";
+      if (
+        payment.status !== "Pending" ||
+        payment.method !== (pos ? "Card" : "Online Payment")
+      )
+        return fail(
+          pos
+            ? "Choose a pending card payment to process."
+            : "Choose a pending online payment to process.",
+        );
       try {
-        validatePaymentProvider(db, payment);
+        if (pos) validateTerminalProvider(db, body.terminalId || "");
+        else validatePaymentProvider(db, payment);
       } catch (error) {
         return fail((error as Error).message, 409);
       }
@@ -286,11 +300,20 @@ export const paymentEditHandlers = [
         return fail(
           "Payment must be greater than zero and cannot exceed the balance due.",
         );
+      if (pos) {
+        payment.terminalId = body.terminalId;
+        payment.feePolicy = paymentFeePolicy(db, "Card", body.terminalId);
+        payment.transactionId = `DEMO-POS-${crypto.randomUUID()}`;
+        repricePaymentFees(db, payment.transactionId);
+      }
       payment.status = "Received";
       invoice.paid = roundMoney(invoice.paid + payment.amount);
       invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
       recordInvoicePaymentChange(invoice, requestActor()?.name);
-      message = "Mock online payment processed.";
+      message = pos
+        ? "Mock POS payment processed."
+        : "Mock online payment processed.";
+      revisePaymentReceipts(db, [payment.id], message, body.requestId);
     }
     payment.version = (payment.version || 1) + 1;
     payment.actionRequests = [
@@ -306,7 +329,9 @@ export const paymentEditHandlers = [
           ? "已模擬同步付款至 QuickBooks"
           : body.action === "process-online"
             ? "已模擬處理線上付款"
-            : "已查詢示範交易狀態",
+            : body.action === "process-pos"
+              ? "已模擬完成終端刷卡"
+              : "已查詢示範交易狀態",
     );
     saveDatabase(db);
     return HttpResponse.json({

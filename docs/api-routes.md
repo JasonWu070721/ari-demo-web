@@ -2,7 +2,7 @@
 
 [返回文件索引](README.md) · [API 合約](api.md)
 
-本目錄列出目前註冊的 HTTP handler。所有路徑均加上 `/api/v1`。冒號參數為動態值，大小寫依原始路由，例如 `/editor/workOrders`。共 168 筆路由宣告，涵蓋 31 個 handler 檔案，通用路由的 resource 再由領域定義驗證。
+本目錄列出目前註冊的 HTTP handler。所有路徑均加上 `/api/v1`。冒號參數為動態值，大小寫依原始路由，例如 `/editor/workOrders`。共 163 個 HTTP handler 宣告，展開為 169 筆路由條目，涵蓋 31 個 handler 檔案，通用路由的 resource 再由領域定義驗證。
 
 目錄按來源檔案排序，實際匹配順序由 [handlers.ts](../mocks/handlers.ts) 的註冊順序決定。權限、payload、版本與重試規則見 API 合約及對應功能文件。
 
@@ -14,10 +14,10 @@
 | --- | --- | --- |
 | POST | `/accounting/documents` | [accounting-handlers.ts L24](../mocks/accounting-handlers.ts) |
 | PATCH | `/accounting/documents/:id` | [accounting-handlers.ts L69](../mocks/accounting-handlers.ts) |
-| POST | `/accounting/:id/actions` | [accounting-handlers.ts L118](../mocks/accounting-handlers.ts) |
-| POST | `/accounting/:id/finalize` | [accounting-handlers.ts L172](../mocks/accounting-handlers.ts) |
-| POST | `/accounting/extract` | [accounting-handlers.ts L269](../mocks/accounting-handlers.ts) |
-| GET | `/accounting/:id/preview` | [accounting-handlers.ts L300](../mocks/accounting-handlers.ts) |
+| POST | `/accounting/:id/actions` | [accounting-handlers.ts L134](../mocks/accounting-handlers.ts) |
+| POST | `/accounting/:id/finalize` | [accounting-handlers.ts L188](../mocks/accounting-handlers.ts) |
+| POST | `/accounting/extract` | [accounting-handlers.ts L285](../mocks/accounting-handlers.ts) |
+| GET | `/accounting/:id/preview` | [accounting-handlers.ts L316](../mocks/accounting-handlers.ts) |
 
 ## booking-handlers.ts
 
@@ -88,20 +88,21 @@
 
 | Method | Path | 實作來源 |
 | --- | --- | --- |
-| POST | `/leads/events` | [engagement-handlers.ts L13](../mocks/engagement-handlers.ts) |
-| GET | `/leads/metrics` | [engagement-handlers.ts L37](../mocks/engagement-handlers.ts) |
-| POST | `/reviews/request` | [engagement-handlers.ts L76](../mocks/engagement-handlers.ts) |
-| GET | `/activity/sessions` | [engagement-handlers.ts L117](../mocks/engagement-handlers.ts) |
-| POST | `/activity/sessions/:id/logout` | [engagement-handlers.ts L137](../mocks/engagement-handlers.ts) |
+| POST | `/activity/comments` | [engagement-handlers.ts L13](../mocks/engagement-handlers.ts) |
+| POST | `/leads/events` | [engagement-handlers.ts L54](../mocks/engagement-handlers.ts) |
+| GET | `/leads/metrics` | [engagement-handlers.ts L78](../mocks/engagement-handlers.ts) |
+| POST | `/reviews/request` | [engagement-handlers.ts L117](../mocks/engagement-handlers.ts) |
+| GET | `/activity/sessions` | [engagement-handlers.ts L158](../mocks/engagement-handlers.ts) |
+| POST | `/activity/sessions/:id/logout` | [engagement-handlers.ts L186](../mocks/engagement-handlers.ts) |
 
 ## financing-handlers.ts
 
 | Method | Path | 實作來源 |
 | --- | --- | --- |
-| POST | `/financing/merchant/:action` | [financing-handlers.ts L146](../mocks/financing-handlers.ts) |
-| POST | `/financing/applications` | [financing-handlers.ts L182](../mocks/financing-handlers.ts) |
-| PATCH | `/financing/applications/:id` | [financing-handlers.ts L245](../mocks/financing-handlers.ts) |
-| POST | `/financing/applications/:id/actions` | [financing-handlers.ts L282](../mocks/financing-handlers.ts) |
+| POST | `/financing/merchant/:action` | [financing-handlers.ts L158](../mocks/financing-handlers.ts) |
+| POST | `/financing/applications` | [financing-handlers.ts L194](../mocks/financing-handlers.ts) |
+| PATCH | `/financing/applications/:id` | [financing-handlers.ts L257](../mocks/financing-handlers.ts) |
+| POST | `/financing/applications/:id/actions` | [financing-handlers.ts L312](../mocks/financing-handlers.ts) |
 
 ## handlers.ts
 
@@ -120,16 +121,16 @@
 | POST | `/work-orders` | [handlers.ts L227](../mocks/handlers.ts) |
 | PATCH | `/work-orders/:id` | [handlers.ts L261](../mocks/handlers.ts) |
 | POST | `/work-orders/:id/invoice` | [handlers.ts L289](../mocks/handlers.ts) |
-| POST | `/estimates` | [handlers.ts L340](../mocks/handlers.ts) |
-| POST | `/invoices/:id/convert` | [handlers.ts L375](../mocks/handlers.ts) |
-| POST | `/invoices/:id/payments` | [handlers.ts L405](../mocks/handlers.ts) |
-| POST | `/appointments` | [handlers.ts L534](../mocks/handlers.ts) |
-| POST | `/appointments/:id/work-order` | [handlers.ts L563](../mocks/handlers.ts) |
-| PATCH | `/appointments/:id` | [handlers.ts L601](../mocks/handlers.ts) |
-| POST | `/parts` | [handlers.ts L626](../mocks/handlers.ts) |
-| PATCH | `/parts/:id` | [handlers.ts L659](../mocks/handlers.ts) |
-| PATCH | `/settings` | [handlers.ts L671](../mocks/handlers.ts) |
-| POST | `/reset` | [handlers.ts L710](../mocks/handlers.ts) |
+| POST | `/estimates` | [handlers.ts L338](../mocks/handlers.ts) |
+| POST | `/invoices/:id/convert` | [handlers.ts L373](../mocks/handlers.ts) |
+| POST | `/invoices/:id/payments` | [handlers.ts L403](../mocks/handlers.ts) |
+| POST | `/appointments` | [handlers.ts L532](../mocks/handlers.ts) |
+| POST | `/appointments/:id/work-order` | [handlers.ts L561](../mocks/handlers.ts) |
+| PATCH | `/appointments/:id` | [handlers.ts L599](../mocks/handlers.ts) |
+| POST | `/parts` | [handlers.ts L624](../mocks/handlers.ts) |
+| PATCH | `/parts/:id` | [handlers.ts L657](../mocks/handlers.ts) |
+| PATCH | `/settings` | [handlers.ts L669](../mocks/handlers.ts) |
+| POST | `/reset` | [handlers.ts L708](../mocks/handlers.ts) |
 
 ## inspection-handlers.ts
 
@@ -174,10 +175,10 @@
 
 | Method | Path | 實作來源 |
 | --- | --- | --- |
-| PATCH | `/work-orders/:id/details` | [job-card-handlers.ts L21](../mocks/job-card-handlers.ts) |
-| POST | `/work-orders/:id/attachments` | [job-card-handlers.ts L49](../mocks/job-card-handlers.ts) |
-| DELETE | `/work-orders/:id/attachments/:attachmentId` | [job-card-handlers.ts L99](../mocks/job-card-handlers.ts) |
-| POST | `/work-orders/:id/actions` | [job-card-handlers.ts L130](../mocks/job-card-handlers.ts) |
+| PATCH | `/work-orders/:id/details` | [job-card-handlers.ts L22](../mocks/job-card-handlers.ts) |
+| POST | `/work-orders/:id/attachments` | [job-card-handlers.ts L50](../mocks/job-card-handlers.ts) |
+| DELETE | `/work-orders/:id/attachments/:attachmentId` | [job-card-handlers.ts L100](../mocks/job-card-handlers.ts) |
+| POST | `/work-orders/:id/actions` | [job-card-handlers.ts L131](../mocks/job-card-handlers.ts) |
 
 ## notification-handlers.ts
 
@@ -237,31 +238,31 @@
 
 | Method | Path | 實作來源 |
 | --- | --- | --- |
-| POST | `/payments/:id/receive` | [replica-handlers.ts L512](../mocks/replica-handlers.ts) |
-| POST | `/invoices/:id/deposit-request` | [replica-handlers.ts L551](../mocks/replica-handlers.ts) |
-| POST | `/invoices/:id/send` | [replica-handlers.ts L592](../mocks/replica-handlers.ts) |
-| GET | `/records/:resource` | [replica-handlers.ts L624](../mocks/replica-handlers.ts) |
-| POST | `/records/:resource` | [replica-handlers.ts L634](../mocks/replica-handlers.ts) |
-| PATCH | `/records/:resource/:id` | [replica-handlers.ts L781](../mocks/replica-handlers.ts) |
-| POST | `/records/:resource/:id/actions` | [replica-handlers.ts L948](../mocks/replica-handlers.ts) |
-| POST | `/editor/:resource` | [replica-handlers.ts L1159](../mocks/replica-handlers.ts) |
-| PATCH | `/editor/:resource/:id` | [replica-handlers.ts L1332](../mocks/replica-handlers.ts) |
-| POST | `/delete-records` | [replica-handlers.ts L1511](../mocks/replica-handlers.ts) |
-| PATCH | `/preferences` | [replica-handlers.ts L1628](../mocks/replica-handlers.ts) |
-| POST | `/email/test` | [replica-handlers.ts L1729](../mocks/replica-handlers.ts) |
-| POST | `/integrations/:provider/sync` | [replica-handlers.ts L1747](../mocks/replica-handlers.ts) |
-| POST | `/import` | [replica-handlers.ts L1797](../mocks/replica-handlers.ts) |
-| POST | `/trash/:id/restore` | [replica-handlers.ts L1866](../mocks/replica-handlers.ts) |
-| DELETE | `/trash` | [replica-handlers.ts L1943](../mocks/replica-handlers.ts) |
-| DELETE | `/trash/:id` | [replica-handlers.ts L1951](../mocks/replica-handlers.ts) |
-| POST | `/diagnostics/lookup` | [replica-handlers.ts L1957](../mocks/replica-handlers.ts) |
-| GET | `/obd/live` | [replica-handlers.ts L2006](../mocks/replica-handlers.ts) |
-| POST | `/obd/clear` | [replica-handlers.ts L2023](../mocks/replica-handlers.ts) |
-| GET | `/vehicle-info/:id` | [replica-handlers.ts L2030](../mocks/replica-handlers.ts) |
-| POST | `/labor-guides/assist` | [replica-handlers.ts L2049](../mocks/replica-handlers.ts) |
-| POST | `/labor-guides/work-order` | [replica-handlers.ts L2065](../mocks/replica-handlers.ts) |
-| POST | `/appointments/:id/document` | [replica-handlers.ts L2103](../mocks/replica-handlers.ts) |
-| POST | `/booking` | [replica-handlers.ts L2157](../mocks/replica-handlers.ts) |
+| POST | `/payments/:id/receive` | [replica-handlers.ts L560](../mocks/replica-handlers.ts) |
+| POST | `/invoices/:id/deposit-request` | [replica-handlers.ts L599](../mocks/replica-handlers.ts) |
+| POST | `/invoices/:id/send` | [replica-handlers.ts L640](../mocks/replica-handlers.ts) |
+| GET | `/records/:resource` | [replica-handlers.ts L672](../mocks/replica-handlers.ts) |
+| POST | `/records/:resource` | [replica-handlers.ts L682](../mocks/replica-handlers.ts) |
+| PATCH | `/records/:resource/:id` | [replica-handlers.ts L829](../mocks/replica-handlers.ts) |
+| POST | `/records/:resource/:id/actions` | [replica-handlers.ts L996](../mocks/replica-handlers.ts) |
+| POST | `/editor/:resource` | [replica-handlers.ts L1212](../mocks/replica-handlers.ts) |
+| PATCH | `/editor/:resource/:id` | [replica-handlers.ts L1385](../mocks/replica-handlers.ts) |
+| POST | `/delete-records` | [replica-handlers.ts L1564](../mocks/replica-handlers.ts) |
+| PATCH | `/preferences` | [replica-handlers.ts L1681](../mocks/replica-handlers.ts) |
+| POST | `/email/test` | [replica-handlers.ts L1782](../mocks/replica-handlers.ts) |
+| POST | `/integrations/:provider/sync` | [replica-handlers.ts L1800](../mocks/replica-handlers.ts) |
+| POST | `/import` | [replica-handlers.ts L1850](../mocks/replica-handlers.ts) |
+| POST | `/trash/:id/restore` | [replica-handlers.ts L1919](../mocks/replica-handlers.ts) |
+| DELETE | `/trash` | [replica-handlers.ts L1996](../mocks/replica-handlers.ts) |
+| DELETE | `/trash/:id` | [replica-handlers.ts L2004](../mocks/replica-handlers.ts) |
+| POST | `/diagnostics/lookup` | [replica-handlers.ts L2010](../mocks/replica-handlers.ts) |
+| GET | `/obd/live` | [replica-handlers.ts L2059](../mocks/replica-handlers.ts) |
+| POST | `/obd/clear` | [replica-handlers.ts L2076](../mocks/replica-handlers.ts) |
+| GET | `/vehicle-info/:id` | [replica-handlers.ts L2083](../mocks/replica-handlers.ts) |
+| POST | `/labor-guides/assist` | [replica-handlers.ts L2102](../mocks/replica-handlers.ts) |
+| POST | `/labor-guides/work-order` | [replica-handlers.ts L2118](../mocks/replica-handlers.ts) |
+| POST | `/appointments/:id/document` | [replica-handlers.ts L2156](../mocks/replica-handlers.ts) |
+| POST | `/booking` | [replica-handlers.ts L2210](../mocks/replica-handlers.ts) |
 
 ## report-handlers.ts
 
@@ -277,7 +278,7 @@
 | GET | `/session` | [session-handlers.ts L8](../mocks/session-handlers.ts) |
 | GET | `/session/users` | [session-handlers.ts L13](../mocks/session-handlers.ts) |
 | POST | `/session/login` | [session-handlers.ts L35](../mocks/session-handlers.ts) |
-| POST | `/session/logout` | [session-handlers.ts L72](../mocks/session-handlers.ts) |
+| POST | `/session/logout` | [session-handlers.ts L73](../mocks/session-handlers.ts) |
 
 ## settings-handlers.ts
 
@@ -311,8 +312,8 @@
 | GET | `/time-tracking/overview` | [time-tracking-handlers.ts L22](../mocks/time-tracking-handlers.ts) |
 | POST | `/time-tracking/activities` | [time-tracking-handlers.ts L36](../mocks/time-tracking-handlers.ts) |
 | PATCH | `/time-tracking/activities/:id` | [time-tracking-handlers.ts L69](../mocks/time-tracking-handlers.ts) |
-| POST | `/time-tracking/clock-in` | [time-tracking-handlers.ts L167](../mocks/time-tracking-handlers.ts) |
-| POST | `/time-tracking/:id/clock-out` | [time-tracking-handlers.ts L230](../mocks/time-tracking-handlers.ts) |
+| POST | `/time-tracking/clock-in` | [time-tracking-handlers.ts L168](../mocks/time-tracking-handlers.ts) |
+| POST | `/time-tracking/:id/clock-out` | [time-tracking-handlers.ts L231](../mocks/time-tracking-handlers.ts) |
 
 ## workflow-handlers.ts
 

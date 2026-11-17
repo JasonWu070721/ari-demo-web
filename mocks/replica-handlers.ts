@@ -219,6 +219,7 @@ function referencesExist(db: Database, resource: string, id: string) {
     inspectionTemplates: "templateId",
     templates: "templateId",
     invoices: "invoiceId",
+    payments: "paymentId",
     workOrders: "workOrderId",
     chats: "chatId",
   };
@@ -235,7 +236,11 @@ function referencesExist(db: Database, resource: string, id: string) {
   ] as unknown as Record<string, unknown>[];
   const rows = [...coreRows, ...Object.values(db.replica.records).flat()];
   return (
-    rows.some((row) => row.id !== id && row[key] === id) ||
+    rows.some(
+      (row) =>
+        row.id !== id &&
+        (row[key] === id || (resource === "invoices" && row.documentId === id)),
+    ) ||
     (resource === "parts" &&
       [...db.workOrders, ...db.invoices].some((row) =>
         row.items.some((item) => item.partId === id),
@@ -265,7 +270,7 @@ export function documentBody(
   db: Database,
   body: Record<string, unknown>,
   current?: WorkOrder | Invoice,
-  mode: { draft?: boolean } = {},
+  mode: { draft?: boolean; couponSource?: WorkOrder } = {},
 ) {
   const customerId = cleanText(body.customerId ?? current?.customerId);
   const vehicleId = cleanText(body.vehicleId ?? current?.vehicleId);
@@ -313,6 +318,15 @@ export function documentBody(
       }
     }
   }
+  if (
+    (!current || current.customerId !== customerId) &&
+    db.customers.find((customer) => customer.id === customerId)?.taxExempt
+  )
+    for (const item of items) {
+      if (item.taxableSource === "Manual") item.manualTaxable ??= item.taxable;
+      item.taxable = false;
+      item.taxRate = 0;
+    }
   for (const item of items)
     if (item.partId && !db.parts.some((part) => part.id === item.partId))
       throw new Error("The linked record is unavailable.");
@@ -399,7 +413,10 @@ export function documentBody(
   const coupon = db.replica.records.coupons.find(
     (row) => row.code === couponCode,
   );
-  const retainingCoupon = Boolean(current && couponCode === current.couponCode);
+  const retainingCoupon = Boolean(
+    (current && couponCode === current.couponCode) ||
+    (mode.couponSource && couponCode === mode.couponSource.couponCode),
+  );
   if (
     couponCode &&
     !retainingCoupon &&
@@ -480,6 +497,37 @@ export function documentBody(
     total,
     taxBreakdown: snapshotTaxBreakdown(db, items, options),
   };
+}
+
+export function jobDocumentBody(
+  db: Database,
+  order: WorkOrder,
+  kind: "Invoice" | "Estimate",
+  number: string,
+) {
+  return documentBody(
+    db,
+    {
+      ...order,
+      kind,
+      number,
+      templateId:
+        db.replica.records.templates.find(
+          (row) => row.channel === "Document" && row.type === kind,
+        )?.id || "",
+      createdAt: localDate(),
+      invoiceDate: localDate(),
+      orderDate: localDate(),
+      wipAt: "",
+      completedAt: "",
+      paidAt: "",
+      dueAt: shiftDate(localDate(), 7),
+      signature: kind === "Estimate" ? "" : order.signature || "",
+      archived: false,
+    },
+    undefined,
+    { draft: true, couponSource: order },
+  );
 }
 
 export function nextDocumentNumber(db: Database, kind: string) {
@@ -1109,6 +1157,11 @@ export const replicaHandlers = [
                 String(record.phone).replace(/\D/g, "")),
         );
         const customerId = existingCustomer?.id || newId("customer");
+        if (
+          !existingCustomer &&
+          !hasAccess(requestActor(), "Customers", "Create")
+        )
+          return failure("Your role does not allow this action.", 403);
         if (!existingCustomer)
           db.customers.unshift({
             id: customerId,

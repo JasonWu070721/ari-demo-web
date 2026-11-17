@@ -10,6 +10,47 @@ import { dateOnly, localDate, shiftDate } from "@/lib/format";
 const fail = (message: string, status = 422) =>
   HttpResponse.json({ message }, { status });
 export const engagementHandlers = [
+  http.post("*/api/v1/activity/comments", async ({ request }) => {
+    const body = (await request.json()) as {
+      text?: string;
+      requestId?: string;
+    };
+    if (
+      typeof body.text !== "string" ||
+      !body.text.trim() ||
+      body.text.length > 4000 ||
+      typeof body.requestId !== "string" ||
+      !body.requestId.trim() ||
+      body.requestId.length > 200
+    )
+      return fail("Enter a comment of up to 4000 characters.");
+    const db = getDatabase();
+    const actor = requestActor()!;
+    const previous = db.replica.records.activity.find(
+      (row) =>
+        row.commentRequestId === body.requestId && row.userId === actor.userId,
+    );
+    if (previous)
+      return previous.details === body.text.trim()
+        ? HttpResponse.json(previous)
+        : fail(
+            "This request ID has already been used for different changes.",
+            409,
+          );
+    const row = addActivity(db, {
+      user: actor.name,
+      role: actor.role,
+      action: "Team comment",
+      resource: "Activity",
+      details: body.text.trim(),
+    });
+    Object.assign(row, {
+      commentRequestId: body.requestId,
+      userId: actor.userId,
+    });
+    saveDatabase(db);
+    return HttpResponse.json(row, { status: 201 });
+  }),
   http.post("*/api/v1/leads/events", async ({ request }) => {
     const body = (await request.json()) as {
       requestId: string;
@@ -122,6 +163,14 @@ export const engagementHandlers = [
         .map((row) => ({
           id: row.id,
           userId: row.userId,
+          role:
+            db.replica.records.roles.find(
+              (role) =>
+                role.id ===
+                db.replica.records.users.find((user) => user.id === row.userId)
+                  ?.roleId,
+            )?.name || "—",
+          activityOn: row.activityOn || "Web",
           name:
             db.replica.records.users.find((user) => user.id === row.userId)
               ?.name || "已移除的使用者",

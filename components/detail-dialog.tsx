@@ -1,4 +1,5 @@
 "use client";
+import { documentProfit } from "@/lib/document-pricing";
 import dynamic from "next/dynamic";
 import { RecordAssistants } from "./record-assistants";
 import { hasAccess } from "@/lib/session";
@@ -706,13 +707,7 @@ function CustomerDocuments({ customerId }: { customerId: string }) {
   const invoices = db.invoices.filter(
     (invoice) => invoice.customerId === customerId,
   );
-  const profit = (invoice: Invoice) =>
-    invoice.items.reduce(
-      (sum, item) =>
-        sum +
-        (item.declined ? 0 : item.quantity * (item.price - (item.cost || 0))),
-      0,
-    ) - (invoice.discount || 0);
+  const profit = documentProfit;
   const totals = invoices.reduce(
     (sum, invoice) => ({
       total: sum.total + invoice.total,

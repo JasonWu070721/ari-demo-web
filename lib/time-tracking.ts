@@ -1,6 +1,7 @@
 import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
-import { columnForOrder, jobTasks } from "./workflow";
+import { columnForOrder, jobTasks, taskForItem } from "./workflow";
+import { laborHours } from "./document-lines";
 import { roundMoney } from "./payments";
 import { validBookingDate } from "./booking";
 
@@ -57,9 +58,7 @@ export function timeActivities(db: Database): TimeActivity[] {
       order.items
         .filter((item) => item.type === "Labor" && !item.declined)
         .flatMap((item) => {
-          const task = jobTasks(db, order).find(
-            (task) => task.id === item.id || task.name === item.name,
-          );
+          const task = taskForItem(order, item, jobTasks(db, order));
           if (task?.done) return [];
           const employee =
             db.replica.records.employees.find(
@@ -83,7 +82,7 @@ export function timeActivities(db: Database): TimeActivity[] {
               source: employee
                 ? ("Assigned" as const)
                 : ("Unassigned" as const),
-              budgetHours: item.quantity,
+              budgetHours: laborHours(item),
               version: order.taskVersion || 0,
             },
           ];
@@ -127,7 +126,7 @@ export function timeActivities(db: Database): TimeActivity[] {
               source: employee
                 ? ("Assigned" as const)
                 : ("Unassigned" as const),
-              budgetHours: item.quantity,
+              budgetHours: laborHours(item),
               version: assignment?.version || 1,
             };
           }),

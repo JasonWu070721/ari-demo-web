@@ -22,6 +22,7 @@ import {
 } from "@/lib/templates";
 import { readRules, type LaborRate } from "@/lib/business-rules";
 import { configureFormatting } from "@/lib/format";
+import { inheritLineTaxSource } from "@/lib/document-lines";
 
 const STORAGE_KEY = "ari-demo-workspace-v1";
 let memory: Database | undefined;
@@ -661,6 +662,16 @@ function migrate(database: Database) {
       if (document.templateSnapshot)
         document.templateSnapshot = upgradeDetails(document.templateSnapshot);
   }
+  if (database.replica.schemaVersion < 13) {
+    for (const document of [...database.workOrders, ...database.invoices])
+      document.items = document.items.map((item) =>
+        inheritLineTaxSource(database, item, document.customerId),
+      );
+    for (const draft of database.replica.documentDrafts || [])
+      draft.values.items = draft.values.items.map((item) =>
+        inheritLineTaxSource(database, item, draft.values.customerId),
+      );
+  }
   purgeExpiredTrash(database);
   for (const role of database.replica.records.roles) {
     if (
@@ -677,7 +688,7 @@ function migrate(database: Database) {
         ),
       ];
   }
-  database.replica.schemaVersion = 12;
+  database.replica.schemaVersion = 13;
   return database;
 }
 

@@ -16,6 +16,7 @@ import { localDate, money } from "@/lib/format";
 import { paymentMethods } from "@/lib/replica";
 import {
   canReceivePayment,
+  invoiceBalanceDue,
   netPaymentAmount,
   roundMoney,
 } from "@/lib/payments";
@@ -382,6 +383,7 @@ function PaymentTransaction({
   const [editing, setEditing] = useState(false);
   const [actionMessage, setActionMessage] = useState("");
   const [outcome, setOutcome] = useState("Success");
+  const [terminalId, setTerminalId] = useState("");
   const actionRequests = useRef<Record<string, string>>({});
   const [action, setAction] = useState(
     payment.status === "Pending" ? "Void" : "Refund",
@@ -395,7 +397,7 @@ function PaymentTransaction({
     setBusy(true);
     setError("");
     setActionMessage("");
-    const key = `${action}:${outcome}`;
+    const key = `${action}:${outcome}:${terminalId}`;
     const requestId = (actionRequests.current[key] ||= crypto.randomUUID());
     try {
       const result = await api<{
@@ -409,6 +411,7 @@ function PaymentTransaction({
           outcome,
           requestId,
           expectedVersion: payment.version || 1,
+          terminalId: action === "process-pos" ? terminalId : undefined,
         }),
       });
       await reload();
@@ -500,9 +503,35 @@ function PaymentTransaction({
             >
               {t("Send mock SMS")}
             </button>
-            {payment.method === "Online Payment" &&
+            {["Online Payment", "Card"].includes(payment.method) &&
               payment.status === "Pending" && (
                 <>
+                  {payment.method === "Card" && (
+                    <>
+                      <Field label={t("POS terminal")}>
+                        <select
+                          value={terminalId}
+                          onChange={(event) =>
+                            setTerminalId(event.target.value)
+                          }
+                        >
+                          <option value="">{t("Select a POS terminal")}</option>
+                          {db.replica.records.terminals
+                            .filter(
+                              (terminal) => terminal.status === "Connected",
+                            )
+                            .map((terminal) => (
+                              <option key={terminal.id} value={terminal.id}>
+                                {terminal.name} · {terminal.provider}
+                              </option>
+                            ))}
+                        </select>
+                      </Field>
+                      <Link href="/settings/?panel=pos">
+                        {t("POS settings")}
+                      </Link>
+                    </>
+                  )}
                   <Field label={t("Mock transaction outcome")}>
                     <select
                       value={outcome}
@@ -519,9 +548,19 @@ function PaymentTransaction({
                     className="button primary"
                     type="button"
                     disabled={busy}
-                    onClick={() => void runAction("process-online")}
+                    onClick={() =>
+                      void runAction(
+                        payment.method === "Card"
+                          ? "process-pos"
+                          : "process-online",
+                      )
+                    }
                   >
-                    {t("Process Online")}
+                    {t(
+                      payment.method === "Card"
+                        ? "Run on POS Terminal"
+                        : "Process Online",
+                    )}
                   </button>
                 </>
               )}
@@ -638,18 +677,26 @@ export function Payments() {
 function PaymentsQuery() {
   const query = useSearchParams();
   const filter = readDateFilter(query);
-  return <PaymentsContent key={query.toString()} initialFilter={filter} />;
+  return (
+    <PaymentsContent
+      key={query.toString()}
+      initialFilter={filter}
+      initialPaymentId={query.get("paymentId") || ""}
+    />
+  );
 }
 function PaymentsContent({
   initialFilter,
+  initialPaymentId,
 }: {
   initialFilter: ReturnType<typeof readDateFilter>;
+  initialPaymentId: string;
 }) {
   const { db, reload, notify } = useWorkspace();
   const { session } = useSession();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [transactionId, setTransactionId] = useState("");
+  const [transactionId, setTransactionId] = useState(initialPaymentId);
   const [editId, setEditId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -735,7 +782,7 @@ function PaymentsContent({
             {money(
               db.invoices
                 .filter((row) => row.kind === "Invoice")
-                .reduce((sum, row) => sum + row.total - row.paid, 0),
+                .reduce((sum, row) => sum + invoiceBalanceDue(row), 0),
             )}
           </strong>
         </div>

@@ -25,7 +25,7 @@
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
 | DOC-01 | 工單清單與看板 | 可操作 | `/work-orders/`，技師、狀態、排序及自訂看板欄位 | [文件](features/documents.md) |
-| DOC-02 | 工單詳情操作 | 可操作 | 工料、事件、採購、工時、檢查、建立文件、重開及複製 | [文件](features/documents.md) |
+| DOC-02 | 工單詳情操作 | 可操作 | 工料、事件、採購、工時、檢查、獨立編號／模板轉單、優惠沿用、重開及逐列分派複製 | [文件](features/documents.md) |
 | DOC-03 | 報價與發票 | 可操作 | `/invoices/`、`/invoice-list/`、`/estimates/`，編輯及轉換 | [文件](features/documents.md) |
 | DOC-04 | 共用工料編輯器 | 可操作 | 庫存／套裝、完整工資列、名稱／說明／單位、Hourly／Fixed、Taxable 來源與存回目錄 | [文件](features/documents.md) |
 | DOC-05 | 百分比折扣與優惠券 | 可操作 | 保存規則、工料變更重算、客戶預設折扣及優惠券快照 | [文件](features/documents.md) |
@@ -47,7 +47,7 @@
 | INV-06 | 採購驗收與成本連動 | 可操作 | 開始驗收、調整數量成本售價、完成入庫、修改／刪除／還原回算 | [庫存](features/inventory-procurement.md) |
 | PAY-01 | 單筆與批次收款 | 可操作 | `/payments/` 與帳單詳情，同客戶分攤、金額及餘額驗證、重試去重 | [付款](features/payments-accounting.md) |
 | PAY-02 | 帳單狀態與版本 | 可操作 | 手動完整狀態、金流保留手動狀態、版本與歷史連動 | [付款](features/payments-accounting.md) |
-| PAY-03 | Pending、訂金與費用 | 可操作 | 綁定 processor、服務商／終端機前置條件、明確改綁、POS 費用政策與抵用金 | [付款](features/payments-accounting.md) |
+| PAY-03 | Pending、訂金與費用 | 可操作 | 綁定 processor、服務商／終端機前置條件、明確改綁、既有 Pending Card 終端刷卡、POS 費用與抵用金 | [付款](features/payments-accounting.md) |
 | PAY-04 | 退款、作廢與回收還原 | 可操作 | 部分／全額退款、作廢、淨實收與有效收款日期回算 | [付款](features/payments-accounting.md) |
 | PAY-05 | 付款收據 | 可操作 | 成功收款、付款編輯與更正歷史、快照、分攤、列印、PDF | [付款](features/payments-accounting.md) |
 | PAY-06 | 維修分期 | 可操作 | `/financing/`，商家設定、預審、申請、審核、入帳及取消 | [付款](features/payments-accounting.md) |
@@ -68,12 +68,12 @@
 | REM-02 | 保養貼紙 | 可操作 | 預設尺寸、下次日期及里程、標誌、預覽與列印 | [提醒](features/scheduling-inspections-reminders.md) |
 | ENG-01 | Email／SMS 行銷 | 可操作 | `/marketing/`，草稿、聯絡人、驗證、預覽、確認發送、複製與快照 | [互動](features/engagement-team-diagnostics.md) |
 | ENG-02 | Reviews 專用介面 | 可操作 | `/reviews/`，狀態、邀請與文件關聯、模擬評價及回覆 | [互動](features/engagement-team-diagnostics.md) |
-| ENG-03 | Leads 專用介面 | 可操作 | `/leads/`，來源指標、日期／事件圖、店家資訊與轉客戶 | [互動](features/engagement-team-diagnostics.md) |
-| ENG-04 | Activity 專用介面 | 可操作 | `/activity/`，群組／系統／客戶活動、搜尋與登入 session | [互動](features/engagement-team-diagnostics.md) |
+| ENG-03 | Leads 專用介面 | 可操作 | `/leads/`，來源指標、日期／事件圖、店家資訊與新客戶權限檢查 | [互動](features/engagement-team-diagnostics.md) |
+| ENG-04 | Activity 專用介面 | 可操作 | `/activity/`，群組／系統／客戶活動、團隊留言、角色／平台與登入 session | [互動](features/engagement-team-diagnostics.md) |
 | ENG-05 | 客戶對話 | 可操作 | `/portal-chats/` 與客戶詳情、車主入口的模擬雙向訊息 | [互動](features/engagement-team-diagnostics.md) |
 | TEAM-01 | 員工與薪資 | 可操作 | 設定人員資料、時薪與薪資記錄，薪資單模板及報表 | [團隊](features/engagement-team-diagnostics.md) |
 | TEAM-02 | 工時追蹤 | 可操作 | `/time-tracking/`，手動與計時、個人／全部、暫停及活動連結 | [團隊](features/engagement-team-diagnostics.md) |
-| TEAM-03 | 分配工時與差異 | 可操作 | 發票工資列指派、實際工時比對、報表鑽取與編輯連動 | [團隊](features/engagement-team-diagnostics.md) |
+| TEAM-03 | 分配工時與差異 | 可操作 | 逐列 ID 指派／完成、固定計價工時、實際比對及報表連動 | [團隊](features/engagement-team-diagnostics.md) |
 | DIA-01 | 診斷報告 | 可操作 | `/diagnose/`，CarMD 示範各節、選取內容與文件／草稿銜接 | [診斷](features/engagement-team-diagnostics.md) |
 | DIA-02 | OBD 示範 | 可操作 | `/obd-scanner/`，裝置、即時 PID、故障碼清除、紀錄與帶回 | [診斷](features/engagement-team-diagnostics.md) |
 | DIA-03 | 工時指南 | 可操作 | `/labor-guides/`，查詢、Parts 選取／完整重設、ProDemand 連線及帶回 | [診斷](features/engagement-team-diagnostics.md) |

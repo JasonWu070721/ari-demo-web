@@ -7,6 +7,8 @@ import { useSearchParams } from "next/navigation";
 import { Archive, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { orderTotal } from "@/lib/format";
+import { invoiceBalanceDue } from "@/lib/payments";
+import { documentProfit } from "@/lib/document-pricing";
 import type { WorkOrder } from "@/lib/types";
 import { PageHeading } from "./ui";
 import { useWorkspace } from "./workspace-provider";
@@ -107,19 +109,18 @@ function WorkOrdersContent({ initialStatus = "" }: { initialStatus?: string }) {
     {
       key: "balance",
       label: "Balance due",
-      value: (o) =>
-        (invoiceFor(o)?.total ?? orderTotal(o.items, o)) -
-        (invoiceFor(o)?.paid ?? 0),
+      value: (order) => {
+        const invoice = invoiceFor(order);
+        return invoice
+          ? invoiceBalanceDue(invoice)
+          : orderTotal(order.items, order);
+      },
       kind: "money",
     },
     {
       key: "profit",
       label: "Profit",
-      value: (o) =>
-        o.items.reduce(
-          (s, i) => s + i.quantity * (i.price - (i.cost ?? 0)),
-          0,
-        ) - (o.discount ?? 0),
+      value: documentProfit,
       kind: "money",
     },
     { key: "service", label: "Service", value: (o) => o.title },

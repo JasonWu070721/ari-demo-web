@@ -145,6 +145,8 @@ export async function authorizeRequest(request: Request) {
       return forbidden();
   }
   if (path === "notifications/process") return;
+  if (path === "activity/comments")
+    return hasAccess(actor, "Settings", "Edit") ? undefined : forbidden();
   if (path.startsWith("notifications/")) {
     const row = getDatabase().replica.notifications?.find(
       (row) => row.id === path.split("/")[1],

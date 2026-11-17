@@ -41,11 +41,17 @@ export function enqueueNotification(
   const rows = notificationRows(db);
   const previous = rows.find((row) => row.key === input.key);
   if (previous) {
-    if (previous.status === "Cancelled")
+    const changed = Object.entries(input).some(
+      ([key, value]) => previous[key as keyof DemoNotification] !== value,
+    );
+    if (
+      previous.status === "Cancelled" ||
+      (["Queued", "Failed"].includes(previous.status) && changed)
+    )
       Object.assign(previous, input, {
         status: "Queued",
         error: "",
-        html: undefined,
+        html: input.html,
         version: previous.version + 1,
       });
     return previous;
@@ -129,7 +135,9 @@ export function reconcileAppointmentNotifications(
         recipient,
         subject: `預約確認 · ${appointment.service}`,
         text: `${customer?.name || "您好"}，您的預約${appointment.status === "Unconfirmed" ? "正在等待店家確認" : "已確認"}。\n${appointment.date} ${appointment.time} · ${appointment.service}\n${db.settings.name}`,
-        scheduledAt: new Date().toISOString(),
+        scheduledAt:
+          notificationRows(db).find((row) => row.key === key)?.scheduledAt ||
+          new Date().toISOString(),
       });
       if (row.status === "Queued") deliverNotification(db, row);
     }

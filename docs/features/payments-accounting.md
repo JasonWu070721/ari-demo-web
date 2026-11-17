@@ -95,3 +95,13 @@ Status、Process Online、Send to QuickBooks、Send SMS 皆有 mock 動作、處
 
 
 收據模板與表格式 PDF 同時提供原付款、含費用的實際支付、費用標籤／金額、目前淨實收與退款。顯示金額使用當筆交易快照，後續費用設定變更影響新政策。
+
+## 既有待付款的 POS 操作
+
+開啟 Pending Card 的 Payment transaction，選擇已連線的 Square／360Payments 終端及 Success／Declined／Cancelled，再按 Run on POS Terminal。成功時保存新的 POS 交易編號、費用政策、費用及收據修訂，發票入帳一次。失敗或服務商斷線時保留 Pending，重試沿用操作識別碼。
+
+單次批次刷卡使用一份費用分攤。原本 Pending 批次中的付款分別刷卡時，每次 POS 各保存一份費用及交易編號，合併收據顯示所有交易編號與費用合計。可從 `/payments/?paymentId=...` 直接開啟付款交易，分期詳情使用此入口。
+
+分期 Transaction 的新增、草稿修改、送出及核准均檢查目前可收款狀態與餘額。被分期申請引用的付款保留關聯歷史，刪除會回傳業務驗證錯誤。退款及作廢仍由 Payments 操作，分期詳情顯示關聯付款目前狀態、退款與淨實收。
+
+採購的 documentId 納入發票刪除檢查。會計及分期草稿編輯器使用開啟時版本，另一分頁更新後，舊表單儲存會收到 409。PATCH 的相同 requestId 與相同內容可取得原結果，相同識別碼用於不同內容會回傳 409。

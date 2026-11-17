@@ -64,3 +64,7 @@ Canned Jobs 提供搜尋、卡片、複製、刪除與專用編輯器。每個 P
 文件內建立採購單前先持久化草稿，API 驗證草稿擁有者、客戶、車輛與可編輯狀態。採購單保存 sourceDraftId、sourceDocumentKind、documentId、customerId、vehicleId 與 workOrderId。新工單正式保存後可在工單的 Purchases 看見同一採購單。
 
 正式提交前檢查採購是否已綁定其他文件，通過後回填來源關聯。採購下單與文件提交各有去重，重試沿用同一筆採購及文件。實作位於 [document-procurement.ts](../../lib/document-procurement.ts) 及 [document-draft-commit.ts](../../mocks/document-draft-commit.ts)。
+
+## 文件關聯與編輯版本
+
+採購單的 documentId 與 workOrderId 都納入來源文件刪除檢查。發票已有採購關聯時，需先處理關聯，刪除操作會保留完整資料並回傳驗證訊息。AccountingEditor 捕捉開啟時的版本，保存成功的重試使用相同 requestId，避免重複庫存／成本變動。

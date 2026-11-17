@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Plus, RefreshCw, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
+import { canReceivePayment, netPaymentAmount } from "@/lib/payments";
 import type { DemoRecord } from "@/lib/replica";
 import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
@@ -28,6 +29,7 @@ function ApplicationForm({
   const { db, reload, notify } = useWorkspace();
   const { t } = useI18n();
   const merchant = db.replica.merchant!;
+  const openedVersion = useRef(record?.version);
   const invoice = db.invoices.find(
     (row) => row.id === initialInvoice || row.id === record?.invoiceId,
   );
@@ -60,8 +62,7 @@ function ApplicationForm({
   const documents = db.invoices.filter(
     (row) =>
       row.customerId === customerId &&
-      (kind !== "Transaction" ||
-        (row.kind === "Invoice" && row.total > row.paid)),
+      (kind !== "Transaction" || canReceivePayment(row)),
   );
   return (
     <Dialog
@@ -96,7 +97,7 @@ function ApplicationForm({
                   termMonths: term,
                   notes: form.get("notes"),
                   requestId,
-                  expectedVersion: record?.version,
+                  expectedVersion: openedVersion.current,
                 }),
               },
             );
@@ -241,6 +242,7 @@ function ApplicationDetail({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const row = db.replica.records.financing.find((row) => row.id === id)!;
+  const payment = db.payments.find((payment) => payment.id === row.paymentId);
   let history: { date: string; label: string }[] = [];
   try {
     history = JSON.parse(String(row.history || "[]"));
@@ -300,6 +302,21 @@ function ApplicationDetail({
               ),
             ],
             ["Created Date", dateLabel(row.createdAt)],
+            ...(row.paymentId
+              ? [
+                  [
+                    "Payment status",
+                    payment
+                      ? t(payment.status || "Received")
+                      : t("The linked record is unavailable."),
+                  ],
+                  [
+                    "Net received",
+                    money(payment ? netPaymentAmount(payment) : 0),
+                  ],
+                  ["Refunded amount", money(payment?.refundedAmount || 0)],
+                ]
+              : []),
           ].map(([label, value]) => (
             <div key={String(label)}>
               <dt>{t(String(label))}</dt>
@@ -360,7 +377,10 @@ function ApplicationDetail({
             </button>
           )}
           {row.paymentId && (
-            <Link className="button" href="/payments/">
+            <Link
+              className="button"
+              href={`/payments/?paymentId=${encodeURIComponent(String(row.paymentId))}`}
+            >
               {t("View financing payment")}
             </Link>
           )}

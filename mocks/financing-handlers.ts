@@ -78,6 +78,18 @@ export function financingAction(
       Number(record.amount) > Number(record.maximum)
     )
       throw new Error("The amount is outside the financing limits.");
+    if (record.kind === "Transaction") {
+      const invoice = db.invoices.find((row) => row.id === record.invoiceId);
+      if (
+        !invoice ||
+        invoice.customerId !== record.customerId ||
+        !canReceivePayment(invoice) ||
+        Number(record.amount) > roundMoney(invoice.total - invoice.paid)
+      )
+        throw new Error(
+          "The invoice balance has changed. Cancel this application and create a new one.",
+        );
+    }
     record.transactionsEnabled = true;
     record.status = "Pending";
     record.sentAt = new Date().toISOString();
@@ -209,7 +221,7 @@ export const financingHandlers = [
       (!invoice ||
         invoice.customerId !== customer.id ||
         (kind === "Transaction" &&
-          (invoice.kind !== "Invoice" ||
+          (!canReceivePayment(invoice) ||
             amount > roundMoney(invoice.total - invoice.paid))))
     )
       return fail("Select a matching document with sufficient balance.");
@@ -252,7 +264,21 @@ export const financingHandlers = [
       phone: string;
       termMonths: number;
       notes: string;
+      requestId?: string;
     };
+    const changes = JSON.stringify({
+      amount: body.amount,
+      phone: body.phone,
+      termMonths: body.termMonths,
+      notes: body.notes,
+    });
+    if (body.requestId && record.editRequestId === body.requestId)
+      return record.editPayload === changes
+        ? HttpResponse.json(record)
+        : fail(
+            "This request ID has already been used for different changes.",
+            409,
+          );
     if (
       record.status !== "Draft" ||
       body.expectedVersion !== Number(record.version)
@@ -266,7 +292,9 @@ export const financingHandlers = [
       body.amount > Number(record.maximum) ||
       ![3, 6, 12].includes(body.termMonths) ||
       (record.kind === "Transaction" &&
-        (!invoice || body.amount > roundMoney(invoice.total - invoice.paid)))
+        (!invoice ||
+          !canReceivePayment(invoice) ||
+          body.amount > roundMoney(invoice.total - invoice.paid)))
     )
       return fail("Select a matching document with sufficient balance.");
     Object.assign(record, {
@@ -275,6 +303,8 @@ export const financingHandlers = [
       termMonths: body.termMonths,
       notes: String(body.notes || ""),
       version: Number(record.version) + 1,
+      editRequestId: body.requestId || "",
+      editPayload: changes,
     });
     saveDatabase(db);
     return HttpResponse.json(record);

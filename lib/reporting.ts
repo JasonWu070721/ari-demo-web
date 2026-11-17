@@ -1,4 +1,6 @@
 import { vehicleOdometerUnit } from "./odometer";
+import { taskForItem } from "./workflow";
+import { laborHours } from "./document-lines";
 import { excludedInvoiceStatuses } from "./invoice-status";
 import {
   accountingBalance,
@@ -715,11 +717,7 @@ export function buildReport(db: Database, options: ReportOptions): ReportData {
                     return order.technician
                       .split("、")
                       .includes(String(employee.name));
-                  return (
-                    order.tasks.find(
-                      (task) => task.id === item.id || task.name === item.name,
-                    )?.employeeId === employee.id
-                  );
+                  return taskForItem(order, item)?.employeeId === employee.id;
                 })
                 .map((item) => ({
                   id: `${order.id}-${employee.id}-${item.id}`,
@@ -732,7 +730,7 @@ export function buildReport(db: Database, options: ReportOptions): ReportData {
                   type: "Labor",
                   name: item.name,
                   description: order.title,
-                  hours: item.quantity,
+                  hours: laborHours(item),
                   quantity: item.quantity,
                   amount: item.price * item.quantity,
                   reference: order.number,
@@ -777,7 +775,7 @@ export function buildReport(db: Database, options: ReportOptions): ReportData {
               type: "Labor",
               name: item.name,
               description: invoice.title,
-              hours: item.quantity,
+              hours: laborHours(item),
               quantity: item.quantity,
               amount: item.price * item.quantity,
               reference: invoice.number,

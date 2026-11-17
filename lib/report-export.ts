@@ -1,5 +1,6 @@
 import { vehicleOdometerUnit } from "./odometer";
 import { invoiceBalanceDue } from "./payments";
+import { excludedInvoiceStatuses } from "./invoice-status";
 import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
 
@@ -35,6 +36,7 @@ export function exportSourceData(
       .filter(
         (invoice) =>
           invoice.kind === "Invoice" &&
+          !excludedInvoiceStatuses.includes(invoice.status) &&
           !invoice.archived &&
           inPeriod(invoice.createdAt),
       )
@@ -50,6 +52,7 @@ export function exportSourceData(
             createdAt: invoice.createdAt,
             date: invoice.createdAt,
             number: invoice.number,
+            status: invoice.status,
             customer:
               db.customers.find((row) => row.id === invoice.customerId)?.name ||
               "",
@@ -64,6 +67,7 @@ export function exportSourceData(
       fields: [
         { key: "date", label: "Date" },
         { key: "number", label: "Invoice" },
+        { key: "status", label: "Invoice Status" },
         { key: "customer", label: "Customer" },
         { key: "name", label: "Name" },
         { key: "quantity", label: "Quantity" },
@@ -82,6 +86,7 @@ export function exportSourceData(
           date: row.createdAt,
           number: row.number,
           kind: row.kind,
+          status: row.status,
           customer:
             db.customers.find((customer) => customer.id === row.customerId)
               ?.name || "",
@@ -94,6 +99,7 @@ export function exportSourceData(
         { key: "date", label: "Date" },
         { key: "number", label: "Document number" },
         { key: "kind", label: "Type" },
+        { key: "status", label: "Invoice Status" },
         { key: "customer", label: "Customer" },
         { key: "title", label: "Title" },
         { key: "total", label: "Total", money: true },

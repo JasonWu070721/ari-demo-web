@@ -4,7 +4,7 @@ import { getDatabase, saveDatabase } from "./database";
 import { requestActor } from "./access";
 import { hasAccess } from "@/lib/session";
 import { timeActivities } from "@/lib/time-tracking";
-import { jobTasks } from "@/lib/workflow";
+import { jobTasks, taskForItem } from "@/lib/workflow";
 import { recordJobChange } from "@/lib/job-cards";
 
 const base = "*/api/v1/time-tracking";
@@ -91,9 +91,10 @@ export const timeTrackingHandlers = [
         (order) => order.id === activity.workOrderId,
       )!;
       const tasks = jobTasks(db, order).map((task) => ({ ...task }));
-      const task = tasks.find(
-        (task) =>
-          task.id === activity.laborItemId || task.name === activity.name,
+      const task = taskForItem(
+        order,
+        order.items.find((item) => item.id === activity.laborItemId)!,
+        tasks,
       );
       if (task) task.employeeId = body.employeeId;
       else

@@ -3,6 +3,8 @@ import {
   changeDocumentTax,
   changeLaborPricing,
   changeLineTax,
+  changeLineCustomer,
+  inheritLineTaxSource,
   documentLineTax,
   normalizeDocumentLine,
   serviceDocumentLine,
@@ -23,6 +25,7 @@ import { hasAccess } from "@/lib/session";
 import { dateTimeInput } from "@/lib/document-settings";
 import {
   discountAmount,
+  documentProfit,
   packageItems,
   type DiscountRule,
 } from "@/lib/document-pricing";
@@ -128,7 +131,12 @@ export function DocumentEditor({
           ...documentLineTax(db, "Labor", customerId),
         },
       ]
-    ).map((item) => normalizeDocumentLine(item, initialDocumentTaxRate)),
+    ).map((item) =>
+      normalizeDocumentLine(
+        inheritLineTaxSource(db, item, customerId),
+        initialDocumentTaxRate,
+      ),
+    ),
   );
   const [taxRate, setTaxRate] = useState(initialDocumentTaxRate);
   const [discountRule, setDiscountRule] = useState<DiscountRule>(() => {
@@ -250,12 +258,7 @@ export function DocumentEditor({
       : (draft?.values.otherTax ?? current?.otherTax ?? 0);
   const total = orderTotal(items, { taxRate, discount, other, otherTax });
   const paid = current && "paid" in current ? current.paid : 0;
-  const profit =
-    subtotal -
-    items
-      .filter((item) => !item.declined)
-      .reduce((sum, item) => sum + (item.cost ?? 0) * item.quantity, 0) -
-    discount;
+  const profit = documentProfit({ items, discount });
   function updateItem(
     id: string,
     key: string,
@@ -268,7 +271,12 @@ export function DocumentEditor({
         if (["pricingMode", "hours", "rate", "fixedRate"].includes(key))
           return changeLaborPricing(item, { [key]: value });
         if (key === "taxable")
-          return changeLineTax(item, { taxable: value === true }, taxRate);
+          return changeLineCustomer(
+            db,
+            changeLineTax(item, { taxable: value === true }, taxRate),
+            customerId,
+            taxRate,
+          );
         if (key === "taxRate")
           return changeLineTax(
             item,
@@ -771,6 +779,7 @@ export function DocumentEditor({
                   <Field label={t("Created date & time")}>
                     <input
                       type="datetime-local"
+                      step="0.001"
                       name="createdAt"
                       required
                       defaultValue={dateTimeInput(
@@ -790,6 +799,7 @@ export function DocumentEditor({
                       <Field key={name} label={t(label)}>
                         <input
                           type="datetime-local"
+                          step="0.001"
                           name={name}
                           defaultValue={dateTimeInput(
                             draft?.values.fields[name] ??
@@ -802,6 +812,7 @@ export function DocumentEditor({
                     <Field label={t("Paid date & time override")}>
                       <input
                         type="datetime-local"
+                        step="0.001"
                         name="paidAt"
                         defaultValue={dateTimeInput(
                           draft?.values.fields.paidAt ??
@@ -841,19 +852,14 @@ export function DocumentEditor({
                     const customer = client;
                     setItems((rows) =>
                       rows.map((row) => ({
-                        ...row,
-                        ...(client?.taxExempt
-                          ? { taxable: false, taxRate: 0 }
-                          : row.taxRateSource === "Custom" ||
-                              row.taxable === false
-                            ? {}
-                            : {
-                                ...documentLineTax(
-                                  db,
-                                  row.type,
-                                  client?.id || "",
-                                ),
-                              }),
+                        ...changeLineCustomer(
+                          db,
+                          row,
+                          client?.id || "",
+                          client?.taxExempt
+                            ? 0
+                            : Number(db.replica.preferences.taxRate ?? 0),
+                        ),
                         ...(pristineDefaultLabor.current &&
                         row.id === "new-1" &&
                         row.type === "Labor" &&

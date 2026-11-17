@@ -58,7 +58,7 @@ import {
   saveDatabase,
 } from "./database";
 import {
-  documentBody,
+  jobDocumentBody,
   nextDocumentNumber,
   replicaHandlers,
 } from "./replica-handlers";
@@ -327,9 +327,7 @@ export const handlers = [
     };
     Object.assign(
       invoice,
-      documentBody(db, { ...order, kind: "Invoice" }, undefined, {
-        draft: true,
-      }),
+      jobDocumentBody(db, order, "Invoice", invoice.number),
     );
     invoice.updatedAt = new Date().toISOString();
     db.invoices.unshift(invoice);

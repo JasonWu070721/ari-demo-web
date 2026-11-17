@@ -16,9 +16,10 @@ export function documentLineTax(
   const rate = defaultItemTax(db, type, customerId);
   return {
     taxable,
+    taxableSource: "Default" as const,
     taxRateSource: individual ? ("Custom" as const) : ("Document" as const),
     taxRate: taxable ? rate : 0,
-    ...(individual ? { customTaxRate: rate } : {}),
+    ...(individual ? { customTaxRate: defaultItemTax(db, type, "") } : {}),
   };
 }
 
@@ -37,6 +38,9 @@ export function normalizeDocumentLine(
   const customTaxRate = item.customTaxRate ?? item.taxRate ?? documentTaxRate;
   const tax = {
     taxable,
+    taxableSource:
+      item.taxableSource ??
+      (taxable ? ("Default" as const) : ("Manual" as const)),
     taxRateSource,
     taxRate: taxable
       ? taxRateSource === "Custom"
@@ -67,6 +71,37 @@ export function normalizeDocumentLine(
   };
 }
 
+export function inheritLineTaxSource(
+  db: Database,
+  item: LineItem,
+  customerId: string,
+): LineItem {
+  const exempt =
+    db.customers.find((customer) => customer.id === customerId)?.taxExempt ===
+    true;
+  const source =
+    item.taxableSource ??
+    (exempt || (item.taxable !== false && item.taxRate !== 0)
+      ? "Default"
+      : "Manual");
+  return {
+    ...item,
+    taxableSource: source,
+    ...(source === "Manual"
+      ? {
+          manualTaxable:
+            item.manualTaxable ?? item.taxable ?? item.taxRate !== 0,
+        }
+      : {}),
+    ...(exempt &&
+    source === "Default" &&
+    item.taxRateSource === "Custom" &&
+    !item.customTaxRate
+      ? { customTaxRate: defaultItemTax(db, item.type, "") }
+      : {}),
+  };
+}
+
 export function changeDocumentTax(
   items: LineItem[],
   previousRate: number,
@@ -86,9 +121,42 @@ export function changeLineTax(
   documentTaxRate: number,
 ) {
   return normalizeDocumentLine(
-    { ...normalizeDocumentLine(item, documentTaxRate), ...change },
+    {
+      ...normalizeDocumentLine(item, documentTaxRate),
+      ...change,
+      ...(change.taxable !== undefined
+        ? { taxableSource: "Manual", manualTaxable: change.taxable }
+        : {}),
+    },
     documentTaxRate,
   );
+}
+
+export function changeLineCustomer(
+  db: Database,
+  item: LineItem,
+  customerId: string,
+  documentTaxRate: number,
+) {
+  const line = normalizeDocumentLine(item, documentTaxRate);
+  const exempt =
+    db.customers.find((customer) => customer.id === customerId)?.taxExempt ===
+    true;
+  return normalizeDocumentLine(
+    {
+      ...line,
+      taxable:
+        !exempt &&
+        (line.taxableSource === "Default"
+          ? documentLineTax(db, line.type, customerId).taxable
+          : (line.manualTaxable ?? line.taxable)),
+    },
+    documentTaxRate,
+  );
+}
+
+export function laborHours(item: LineItem) {
+  return item.hours ?? item.quantity;
 }
 
 export function changeLaborPricing(
@@ -175,6 +243,16 @@ export function validateLineMetadata(item: LineItem) {
       throw new Error("Enter valid line item details.");
   }
   if (item.taxable !== undefined && typeof item.taxable !== "boolean")
+    throw new Error("Enter valid line item details.");
+  if (
+    item.manualTaxable !== undefined &&
+    typeof item.manualTaxable !== "boolean"
+  )
+    throw new Error("Enter valid line item details.");
+  if (
+    item.taxableSource !== undefined &&
+    !["Default", "Manual"].includes(item.taxableSource)
+  )
     throw new Error("Enter valid line item details.");
   if (
     item.taxRateSource !== undefined &&

@@ -105,3 +105,7 @@ Profile → Payment terms 可編輯付款資訊並切換 Show payment details。
 Import 提供格式說明、欄位順序、繁中範例列及可下載模板，client 與 handler 均限制每次最多 500 筆。零件支援原站 CSV `id,name,price,stock_qty,cost,category,unit,warehouse,ymm,notes`，映射 `id→sku`、`stock_qty→stock`、`ymm→fitment`，亦接受既有內部欄名格式。含逗號文字以雙引號包住，數值採小數點格式。
 
 回收桶顯示 Expires、7 天保留說明及 Empty Trash。單筆永久刪除與清空共用 Settings.Edit 權限，還原仍執行既有領域驗證。客戶及付款列表的 Send All to QuickBooks 使用各自 Edit 權限、連線狀態及傳入資料 ID，完成時顯示同步筆數。
+
+## 模板數值與時間精度
+
+`${selectedItem.OdoIn}`／`${selectedItem.OdoOut}` 保留有效的零值。`${labor.Hours}` 優先使用明細 hours，`${labor.Rate}` 使用 rate，缺少欄位的舊資料回退 quantity／price。Fixed 的計費次數、價格與工時顯示各自保存，Total 繼續以有效 quantity 乘 price 計算。

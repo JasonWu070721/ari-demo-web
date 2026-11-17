@@ -53,7 +53,11 @@ export function documentSettings(
         !Number.isFinite(Date.parse(value)))
     )
       throw new Error("Choose valid document dates.");
-    timestamps[key] = value;
+    const stored = current && Reflect.get(current, key);
+    timestamps[key] =
+      typeof stored === "string" && dateTimeInput(stored) === value
+        ? stored
+        : value;
   }
   if (body.odoUnit && !["km", "Miles", "Hours"].includes(String(body.odoUnit)))
     throw new Error("Choose a valid odometer unit.");
@@ -80,5 +84,5 @@ export function dateTimeInput(value?: string) {
   if (!value) return "";
   const date = new Date(value.length === 10 ? `${value}T09:00` : value);
   if (!Number.isFinite(date.getTime())) return "";
-  return `${localDate(date)}T${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  return `${localDate(date)}T${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}:${String(date.getSeconds()).padStart(2, "0")}.${String(date.getMilliseconds()).padStart(3, "0")}`;
 }

@@ -75,6 +75,8 @@ export interface LineItem {
   rate?: number;
   fixedRate?: number;
   taxable?: boolean;
+  taxableSource?: "Default" | "Manual";
+  manualTaxable?: boolean;
   taxRateSource?: "Document" | "Custom";
   customTaxRate?: number;
   packageId?: string;

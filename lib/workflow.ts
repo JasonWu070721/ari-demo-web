@@ -1,4 +1,9 @@
-import { orderStatuses, type Database, type WorkOrder } from "./types";
+import {
+  orderStatuses,
+  type Database,
+  type WorkOrder,
+  type LineItem,
+} from "./types";
 
 export interface WorkflowColumn {
   id: string;
@@ -16,6 +21,20 @@ export interface JobTask {
   name: string;
   employeeId: string;
   done: boolean;
+}
+export function taskForItem(
+  order: WorkOrder,
+  item: LineItem,
+  tasks = order.tasks || [],
+) {
+  const exact = tasks.find((task) => task.id === item.id);
+  if (exact) return exact;
+  const sameName = tasks.filter((task) => task.name === item.name);
+  const uniqueLine =
+    order.items.filter(
+      (line) => line.type === "Labor" && line.name === item.name,
+    ).length === 1;
+  return uniqueLine && sameName.length === 1 ? sameName[0] : undefined;
 }
 export function createWorkflow(db: Database): WorkflowState {
   return {

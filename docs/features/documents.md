@@ -121,3 +121,11 @@ Column Settings 可依使用者保存工料欄位顯示，包含 Unit、Taxable 
 預設文件與自訂佔位符讀取工料自己的 description／unit 快照，舊資料回退至名稱及目錄單位。報表明細也使用相同說明。相關規則位於 [document-lines.ts](../../lib/document-lines.ts) 與 [editor-helpers.ts](../../mocks/editor-helpers.ts)。
 
 寄送使用 expectedVersion 與 requestId。成功後提升文件版本，保存 updatedAt、sentAt、文件版本、文件與郵件渲染快照。報價 Draft 進入 Sent，寄送前已開啟的舊編輯器會收到 409。相同 requestId 重試取得原寄送結果。模板驗證與渲染完成後才保存變更，失敗時保留原狀態。流程位於 [document-send.ts](../../mocks/document-send.ts)。
+
+## 工單轉單與客戶稅務連動
+
+工單 Create invoice／Create estimate 產生各自編號及正確類型的模板，保留工料、折扣與工單關聯，建立新的文件日期及付款狀態。Invoice 重試取得同一關聯文件，Estimate 依 requestId 取得原結果。來源工單已消耗的限用優惠沿用原規則與使用關係，轉單維持同一份優惠使用次數。
+
+客戶切換依 taxableSource 處理明細。Default 列跟隨客戶免稅與店家應稅預設，Manual 列保留 manualTaxable。客戶免稅優先使有效稅額為零，切回一般客戶會恢復原手動應稅選擇及自訂率。同一客戶的既有文件僅修改備註時保留已保存的稅額，客戶預設變更供新文件與切換客戶使用。Schema 13 的舊資料推定詳見 [資料模型](../data-model.md)。
+
+單據主清單、客戶帳單表、工單清單及編輯器使用共用 documentProfit，排除 declined 明細後扣除文件折扣。Invoice 的應收使用 invoiceBalanceDue，保留免收及作廢狀態的原始文件總額供查核。文件時間欄支援秒及毫秒，僅改備註時保留原時間。

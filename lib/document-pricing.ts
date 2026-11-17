@@ -16,6 +16,19 @@ export function lineSubtotal(items: LineItem[]) {
       .reduce((sum, item) => sum + item.quantity * item.price, 0),
   );
 }
+export function documentProfit(document: {
+  items: LineItem[];
+  discount?: number;
+}) {
+  return roundMoney(
+    document.items
+      .filter((item) => !item.declined)
+      .reduce(
+        (sum, item) => sum + item.quantity * (item.price - (item.cost ?? 0)),
+        0,
+      ) - (document.discount ?? 0),
+  );
+}
 export function discountAmount(items: LineItem[], rule: DiscountRule) {
   if (
     !["Fixed", "Percentage"].includes(rule.type) ||

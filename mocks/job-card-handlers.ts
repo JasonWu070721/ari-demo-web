@@ -3,6 +3,7 @@ import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
 import { requestActor } from "./access";
 import { hasAccess } from "@/lib/session";
+import { taskForItem } from "@/lib/workflow";
 import {
   jobDetails,
   recordJobChange,
@@ -10,7 +11,7 @@ import {
   type PurchaseLine,
 } from "@/lib/job-cards";
 import { localDate, orderTotal, shiftDate } from "@/lib/format";
-import { documentBody, nextDocumentNumber } from "./replica-handlers";
+import { jobDocumentBody, nextDocumentNumber } from "./replica-handlers";
 import type { Invoice, Part, WorkOrder } from "@/lib/types";
 
 const base = "*/api/v1/work-orders/:id";
@@ -165,6 +166,9 @@ export const jobCardHandlers = [
     let result: WorkOrder | Invoice | import("@/lib/replica").DemoRecord;
     if (body.action === "duplicate") {
       if (!hasAccess(requestActor(), "Work orders", "Create")) return denied();
+      const itemIds = new Map(
+        order.items.map((item) => [item.id, crypto.randomUUID()]),
+      );
       const copy: WorkOrder = {
         ...structuredClone(order),
         id: `work-order-${crypto.randomUUID()}`,
@@ -183,13 +187,19 @@ export const jobCardHandlers = [
         duplicateRequestId: body.requestId,
         items: order.items.map((item) => ({
           ...item,
-          id: crypto.randomUUID(),
+          id: itemIds.get(item.id)!,
         })),
-        tasks: order.tasks?.map((task) => ({
-          ...task,
-          id: crypto.randomUUID(),
-          done: false,
-        })),
+        tasks:
+          order.tasks &&
+          order.items
+            .filter((item) => item.type === "Labor")
+            .map((item) => ({
+              ...taskForItem(order, item),
+              id: itemIds.get(item.id)!,
+              name: item.name,
+              employeeId: taskForItem(order, item)?.employeeId || "",
+              done: false,
+            })),
         taskVersion: 0,
       };
       db.workOrders.unshift(copy);
@@ -257,12 +267,7 @@ export const jobCardHandlers = [
       };
       Object.assign(
         estimate,
-        documentBody(
-          db,
-          { ...order, kind: "Estimate", signature: "" },
-          undefined,
-          { draft: true },
-        ),
+        jobDocumentBody(db, order, "Estimate", estimate.number),
       );
       db.invoices.unshift(estimate);
       recordJobChange(

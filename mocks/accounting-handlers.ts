@@ -73,11 +73,25 @@ export const accountingHandlers = [
       );
     if (!record) return fail("Record not found.", 404);
     const body = (await request.json()) as Record<string, unknown>;
+    const changes = JSON.stringify(
+      Object.fromEntries(
+        Object.entries(body).filter(
+          ([key]) => !["requestId", "expectedVersion"].includes(key),
+        ),
+      ),
+    );
     if (
       (record.confidential || body.confidential) &&
       !hasAccess(requestActor(), "Accounting", "Delete")
     )
       return fail("Your role does not allow this action.", 403);
+    if (body.requestId && record.editRequestId === body.requestId)
+      return record.editPayload === changes
+        ? HttpResponse.json(record)
+        : fail(
+            "This request ID has already been used for different changes.",
+            409,
+          );
     if (body.expectedVersion !== Number(record.version || 1))
       return fail(
         "This record has changed. Reopen it to load the latest version.",
@@ -96,6 +110,8 @@ export const accountingHandlers = [
         );
       recordPurchaseCosts(db, next, record);
       Object.assign(record, next);
+      record.editRequestId = String(body.requestId || "");
+      record.editPayload = changes;
       const order = db.workOrders.find(
         (order) => order.id === record.workOrderId,
       );

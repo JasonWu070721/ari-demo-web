@@ -77,3 +77,9 @@ Purchases 與 Expenses 的 View all 帶入對應會計分頁及期間。Profit �
 導向規則與日期解析位於 [workspace-navigation.ts](../../lib/workspace-navigation.ts)。會計與付款列表的初始日期由 RecordGrid 接收，後續篩選操作沿用同一元件。
 
 應收欄位共用 invoiceBalanceDue。工料報表的 Description 與 Unit 使用文件列快照，客戶／帳單表、Statement 與匯出的應收排除條件一致。
+
+## 狀態、利潤與明細匯出範圍
+
+發票主清單與付款頁應收指標使用共用 invoiceBalanceDue，作廢、沖銷及退款等免收狀態為零。主清單 Profit 與客戶帳單表使用相同有效明細計算，排除 declined 列。
+
+Parts Sold／Services Performed 資料匯出套用與營運報表相同的無效發票狀態排除規則，保留既有有效明細與封存篩選。匯出增加 Invoice Status 欄，Invoices & Estimates 來源也保存狀態以供查核。工時報表的 Work assigned 使用逐列 ID 與 hours，Fixed 計費次數與工時分開。

@@ -51,6 +51,7 @@ export const sessionHandlers = [
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
       lastActiveAt: new Date().toISOString(),
+      activityOn: "Web",
     });
     db.replica.sessions = db.replica.sessions.slice(-100);
     db.replica.records.activity.unshift({

@@ -1,4 +1,16 @@
 export const replicationIntegrityZhTW: Record<string, string> = {
+  "Team comment": "團隊留言",
+  Comment: "留言",
+  "Type a message": "輸入留言內容",
+  "Comment saved.": "留言已儲存。",
+  Save: "儲存",
+  "Enter a comment of up to 4000 characters.": "請輸入最多 4,000 個字的留言。",
+  "Activity On": "使用平台",
+  Web: "網頁版",
+  "Run on POS Terminal": "使用 POS 終端刷卡",
+  "Select a POS terminal": "選擇 POS 終端",
+  "Choose a pending card payment to process.": "請選擇待入帳的信用卡付款。",
+  "Mock POS payment processed.": "模擬 POS 刷卡已完成。",
   "This document changed. Refresh its version before sending.":
     "文件已更新，請重新整理版本後再寄送。",
   "Choose a valid request ID.": "請使用有效的操作識別碼。",

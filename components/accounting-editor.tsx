@@ -35,6 +35,7 @@ export function AccountingEditor({
   const { db, reload } = useWorkspace();
   const { session } = useSession();
   const { t } = useI18n();
+  const openedVersion = useRef(Number(record?.version || 1));
   const [fields, setFields] = useState(() => ({
     kind: String(record?.kind || initial?.kind || "Expense"),
     number: String(
@@ -180,7 +181,7 @@ export function AccountingEditor({
                   workOrderId:
                     record?.workOrderId || initial?.workOrderId || "",
                   requestId: requestId.current,
-                  expectedVersion: Number(record?.version || 1),
+                  expectedVersion: openedVersion.current,
                 }),
               },
             );
