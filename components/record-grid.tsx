@@ -37,11 +37,18 @@ const intervals = [
   "ALL",
   "Last 7 Days",
   "Last 30 Days",
+  "Last 90 Days",
   "Last Week",
   "Last Month",
   "This Week",
   "This Month",
   "This Year",
+  "Last Year",
+  "Today",
+  "Tomorrow",
+  "Next 7 Days",
+  "Next 30 Days",
+  "All upcoming",
   "Custom",
 ];
 const operators = [
@@ -94,6 +101,9 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
   initialColumns,
   initialArchived = false,
   initialPageSize = 10,
+  initialInterval = "ALL",
+  initialFrom = "",
+  initialTo = "",
   exportPermission,
   quickBooksResource,
 }: {
@@ -109,6 +119,9 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
   initialColumns?: string[];
   initialArchived?: boolean;
   initialPageSize?: number;
+  initialInterval?: string;
+  initialFrom?: string;
+  initialTo?: string;
   exportPermission?: { module: string; action?: string };
   quickBooksResource?: "customers" | "payments";
 }) {
@@ -144,9 +157,11 @@ export function RecordGrid<T extends { id: string; archived?: boolean }>({
   const [selected, setSelected] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(initialPageSize);
-  const [interval, setInterval] = useState("ALL");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [interval, setInterval] = useState(
+    intervals.includes(initialInterval) ? initialInterval : "ALL",
+  );
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
   const [list, setList] = useState(false);
   const [archived, setArchived] = useState(initialArchived);
   const [filterOpen, setFilterOpen] = useState(false);

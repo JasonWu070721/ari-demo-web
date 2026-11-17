@@ -208,30 +208,48 @@ function InspectionTemplateEditor({
                 }
               />
             </Field>
-            <Field label={t("Header color")}>
-              <input
-                type="color"
-                value={appearance.headerColor}
-                onChange={(event) =>
-                  setAppearance({
-                    ...appearance,
-                    headerColor: event.target.value,
-                  })
-                }
-              />
-            </Field>
-            <Field label={t("Checklist color")}>
-              <input
-                type="color"
-                value={appearance.checklistColor}
-                onChange={(event) =>
-                  setAppearance({
-                    ...appearance,
-                    checklistColor: event.target.value,
-                  })
-                }
-              />
-            </Field>
+            {(
+              [
+                ["headerColor", "Header color"],
+                ["checklistColor", "Checklist color"],
+                ["textColor", "Text color"],
+                ["bannerColor", "Banner color"],
+              ] as const
+            ).map(([key, label]) => (
+              <Field key={key} label={t(label)}>
+                <input
+                  name={key}
+                  type="color"
+                  value={appearance[key]}
+                  onChange={(event) =>
+                    setAppearance({ ...appearance, [key]: event.target.value })
+                  }
+                />
+              </Field>
+            ))}
+            {(
+              [
+                ["logoSize", "Logo size", 30, 220],
+                ["companyFontSize", "Company name font size", 14, 48],
+              ] as const
+            ).map(([key, label, min, max]) => (
+              <Field key={key} label={t(label)}>
+                <input
+                  name={key}
+                  type="range"
+                  min={min}
+                  max={max}
+                  value={appearance[key]}
+                  onChange={(event) =>
+                    setAppearance({
+                      ...appearance,
+                      [key]: Number(event.target.value),
+                    })
+                  }
+                />
+                <output>{appearance[key]}px</output>
+              </Field>
+            ))}
             <label className="checkbox-label">
               <input
                 type="checkbox"

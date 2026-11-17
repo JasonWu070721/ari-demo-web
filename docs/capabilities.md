@@ -27,13 +27,13 @@
 | DOC-01 | 工單清單與看板 | 可操作 | `/work-orders/`，技師、狀態、排序及自訂看板欄位 | [文件](features/documents.md) |
 | DOC-02 | 工單詳情操作 | 可操作 | 工料、事件、採購、工時、檢查、建立文件、重開及複製 | [文件](features/documents.md) |
 | DOC-03 | 報價與發票 | 可操作 | `/invoices/`、`/invoice-list/`、`/estimates/`，編輯及轉換 | [文件](features/documents.md) |
-| DOC-04 | 共用工料編輯器 | 可操作 | 庫存／工資／套裝、成本、稅額、拒絕項目、簽名、揭露欄位及模板 | [文件](features/documents.md) |
+| DOC-04 | 共用工料編輯器 | 可操作 | 庫存／套裝、完整工資列、名稱／說明／單位、Hourly／Fixed、Taxable 來源與存回目錄 | [文件](features/documents.md) |
 | DOC-05 | 百分比折扣與優惠券 | 可操作 | 保存規則、工料變更重算、客戶預設折扣及優惠券快照 | [文件](features/documents.md) |
 | DOC-06 | 套裝定價 | 可操作 | 套裝售價分攤至工料，成本、稅別與套裝來源可追溯 | [文件](features/documents.md) |
 | DOC-07 | 逐筆文件設定 | 可操作 | 類型、編號、PO、單據／下單／預定日、建立及生命週期時間 | [文件](features/documents.md) |
 | DOC-08 | 跨頁草稿銜接 | 可操作 | 檢查／診斷／工時指南帶回同一份工料，保存完整表單值 | [文件](features/documents.md) |
 | DOC-09 | 草稿衝突恢復 | 可操作 | 比較最新版、載入／套用／另存、原件刪除與回應遺失恢復 | [文件](features/documents.md) |
-| DOC-10 | 文件輸出與模擬寄送 | 可操作 | 預覽、模板列印、HTML、客戶入口與寄件快照 | [模板](features/settings-templates.md) |
+| DOC-10 | 文件輸出與模擬寄送 | 可操作 | 預覽、模板列印、HTML、客戶入口、寄送版本 CAS／去重與快照 | [模板](features/settings-templates.md) |
 
 ## 庫存、採購與金流
 
@@ -43,26 +43,26 @@
 | INV-02 | 輪胎、工資、套裝及資產 | 可操作 | My／Default Services 匯入、套裝逐列工料與價格、各分類管理及帶入文件 | [庫存](features/inventory-procurement.md) |
 | INV-03 | 庫存調整 | 可操作 | 庫存量、最低量、分類、倉位、SKU 檢查與成本事件 | [庫存](features/inventory-procurement.md) |
 | INV-04 | 供應商 | 可操作 | `/vendors/`，聯絡資料、付款條件與交易紀錄 | [庫存](features/inventory-procurement.md) |
-| INV-05 | 供應商零件採購 | 可操作 | 工單採購搜尋、購物車、報價與下單紀錄 | [庫存](features/inventory-procurement.md) |
+| INV-05 | 供應商零件採購 | 可操作 | 採購搜尋、購物車、Review、下單與草稿來源，正式提交原子回填工單／文件 | [庫存](features/inventory-procurement.md) |
 | INV-06 | 採購驗收與成本連動 | 可操作 | 開始驗收、調整數量成本售價、完成入庫、修改／刪除／還原回算 | [庫存](features/inventory-procurement.md) |
 | PAY-01 | 單筆與批次收款 | 可操作 | `/payments/` 與帳單詳情，同客戶分攤、金額及餘額驗證、重試去重 | [付款](features/payments-accounting.md) |
 | PAY-02 | 帳單狀態與版本 | 可操作 | 手動完整狀態、金流保留手動狀態、版本與歷史連動 | [付款](features/payments-accounting.md) |
-| PAY-03 | Pending、訂金與費用 | 可操作 | 待收款確認、訂金請求、線上與 POS 手續費、抵用金 | [付款](features/payments-accounting.md) |
+| PAY-03 | Pending、訂金與費用 | 可操作 | 綁定 processor、服務商／終端機前置條件、明確改綁、POS 費用政策與抵用金 | [付款](features/payments-accounting.md) |
 | PAY-04 | 退款、作廢與回收還原 | 可操作 | 部分／全額退款、作廢、淨實收與有效收款日期回算 | [付款](features/payments-accounting.md) |
 | PAY-05 | 付款收據 | 可操作 | 成功收款、付款編輯與更正歷史、快照、分攤、列印、PDF | [付款](features/payments-accounting.md) |
 | PAY-06 | 維修分期 | 可操作 | `/financing/`，商家設定、預審、申請、審核、入帳及取消 | [付款](features/payments-accounting.md) |
 | ACC-01 | 會計單據 | 可操作 | `/accounting/`，費用、採購、採購單、收入、附件與付款狀態 | [付款與會計](features/payments-accounting.md) |
-| ACC-02 | 應收／應付聯動 | 可操作 | 發票收款、採購／費用付款後更新報表與交易明細 | [報表](features/dashboard-reports.md) |
+| ACC-02 | 應收／應付聯動 | 可操作 | Customer／Statement／報表共用應收規則，採購／費用付款連動應付 | [報表](features/dashboard-reports.md) |
 
 ## 排程、檢查與互動
 
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
-| SCH-01 | 日／週／月行事曆 | 可操作 | `/appointments/`，多日、技師、顏色、編輯、確認、報到及轉單 | [排程](features/scheduling-inspections-reminders.md) |
-| SCH-02 | 線上預約設定 | 可操作 | 時段、午休、店休、容量、服務時長、欄位及樣式 | [排程](features/scheduling-inspections-reminders.md) |
+| SCH-01 | 日／週／月行事曆 | 可操作 | `/appointments/`，日曆／獨立清單、期間搜尋、QR 模擬查找、取消圖例及轉單 | [排程](features/scheduling-inspections-reminders.md) |
+| SCH-02 | 線上預約設定 | 可操作 | 時段、店休、容量、服務／欄位／樣式及分享連結／HTML／QR 列印 | [排程](features/scheduling-inspections-reminders.md) |
 | SCH-03 | 車主預約 | 可操作 | `/booking/`，驗證容量，建立／關聯客戶、車輛、預約及 Lead | [排程](features/scheduling-inspections-reminders.md) |
 | SCH-04 | 預約通知 | 可操作 | 確認／提醒排程、取消、重試、訊息及模板快照 | [排程](features/scheduling-inspections-reminders.md) |
-| INS-01 | 檢查模板與 DVI | 可操作 | `/inspections/`，分類、項目、結果、照片、完成及模擬寄送 | [檢查](features/scheduling-inspections-reminders.md) |
+| INS-01 | 檢查模板與 DVI | 可操作 | `/inspections/`，分類、結果、照片、完整外觀快照、完成及模擬寄送 | [檢查](features/scheduling-inspections-reminders.md) |
 | INS-02 | 檢查與工料銜接 | 可操作 | 選取檢查附至草稿、診斷內容帶回、工單詳情開啟檢查 | [檢查](features/scheduling-inspections-reminders.md) |
 | REM-01 | 服務提醒 | 可操作 | `/service-reminders/`，依日期／里程到期、預覽、發送、完成、刪除及轉工單 | [提醒](features/scheduling-inspections-reminders.md) |
 | REM-02 | 保養貼紙 | 可操作 | 預設尺寸、下次日期及里程、標誌、預覽與列印 | [提醒](features/scheduling-inspections-reminders.md) |
@@ -90,7 +90,7 @@
 | TPL-03 | 模板運算式與重複列 | 可操作 | 運算、條件、格式化、受限方法及零件／工資／收據列展開 | [模板](features/settings-templates.md) |
 | TPL-04 | 郵件視覺設計器 | 可操作 | 八類事件、九類區塊、巢狀欄位、排序、複製刪除、桌面手機預覽 | [模板](features/settings-templates.md) |
 | TPL-05 | AI／圖片參考模板 | 可操作 | MSW 工作佇列產生可編輯示範內容 | [模板](features/settings-templates.md) |
-| REP-01 | Dashboard | 可操作 | `/dashboard/`，3／6／12 月圖表、利潤分項、widget、日期、配置與明細導向 | [分析](features/dashboard-reports.md) |
+| REP-01 | Dashboard | 可操作 | `/dashboard/`，3／6／12 月圖表、利潤分項、widget、配置與分頁／期間明細導向 | [分析](features/dashboard-reports.md) |
 | REP-02 | 財務與營運報表 | 可操作 | `/reports/`，13 個分類、17 類明細計算、現金／權責、稅額與工時 | [分析](features/dashboard-reports.md) |
 | REP-03 | 列印與匯出 | 可操作 | 報表列印、CSV／Excel／PDF，繁中字型及多頁表格 | [分析](features/dashboard-reports.md) |
 | REP-04 | 資料匯出 | 可操作 | 八種資料來源，完整記錄欄位與里程單位 | [分析](features/dashboard-reports.md) |

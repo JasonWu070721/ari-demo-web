@@ -11,7 +11,11 @@ import {
   roundMoney,
 } from "@/lib/payments";
 import {
+  boundPaymentProvider,
+  onlineProcessors,
   paymentDetails,
+  validatePaymentProvider,
+  validateTerminalProvider,
   paymentFeePolicy,
   repricePaymentFees,
   validPaymentDate,
@@ -83,8 +87,33 @@ export const paymentEditHandlers = [
         ? String(body.terminalId ?? payment.terminalId ?? "")
         : "";
     const terminalChanged = terminalId !== (payment.terminalId || "");
+    const processor =
+      method === "Online Payment"
+        ? String(
+            body.processor ??
+              (payment.method === method
+                ? boundPaymentProvider(payment)
+                : db.replica.preferences.primaryProcessor || ""),
+          )
+        : "";
+    const reassigned =
+      method === "Online Payment" &&
+      payment.method === method &&
+      processor !== boundPaymentProvider(payment);
+    if (reassigned && payment.status !== "Pending")
+      return fail("Only pending online payments can change their processor.");
+    if (
+      method === "Online Payment" &&
+      (method !== payment.method || reassigned) &&
+      (!onlineProcessors.includes(processor) ||
+        db.replica.preferences[`integration.${processor}`] !== true)
+    )
+      return fail("Choose a connected processor.");
     const financialChange =
-      amount !== payment.amount || method !== payment.method || terminalChanged;
+      amount !== payment.amount ||
+      method !== payment.method ||
+      terminalChanged ||
+      reassigned;
     if ((closed || (payment.refundedAmount || 0) > 0) && terminalChanged)
       return fail(
         "Keep the original terminal after a refund or closed payment.",
@@ -103,6 +132,13 @@ export const paymentEditHandlers = [
       details = paymentDetails(method, body);
     } catch (error) {
       return fail((error as Error).message);
+    }
+    if (method === "Card" && terminalId && financialChange) {
+      try {
+        validateTerminalProvider(db, terminalId);
+      } catch (error) {
+        return fail((error as Error).message, 409);
+      }
     }
     const oldNet = netPaymentAmount(payment);
     const nextStatus =
@@ -148,8 +184,10 @@ export const paymentEditHandlers = [
       customer.credit = roundMoney((customer.credit || 0) + creditDelta);
     Object.assign(payment, nextPayment);
     // Legacy rows retain their recorded fee until their payment method changes.
-    if (method !== current.method || terminalChanged)
-      payment.feePolicy = paymentFeePolicy(db, method, terminalId);
+    if (method !== current.method || terminalChanged || reassigned) {
+      payment.feePolicy = paymentFeePolicy(db, method, terminalId, processor);
+      payment.provider = payment.feePolicy.provider;
+    }
     let changed = financialChange
       ? repricePaymentFees(db, payment.transactionId || payment.id)
       : [];
@@ -227,15 +265,11 @@ export const paymentEditHandlers = [
     if (body.action === "process-online") {
       if (payment.status !== "Pending" || payment.method !== "Online Payment")
         return fail("Choose a pending online payment to process.");
-      const processor = String(db.replica.preferences.primaryProcessor || "");
-      if (
-        !processor ||
-        db.replica.preferences[`integration.${processor}`] !== true
-      )
-        return fail(
-          "Connect the primary payment processor in Settings first.",
-          409,
-        );
+      try {
+        validatePaymentProvider(db, payment);
+      } catch (error) {
+        return fail((error as Error).message, 409);
+      }
       if (
         body.outcome &&
         !["Success", "Declined", "Cancelled"].includes(body.outcome)

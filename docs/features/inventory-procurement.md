@@ -56,3 +56,11 @@
 Canned Jobs 提供搜尋、卡片、複製、刪除與專用編輯器。每個 Part／Labor 列可指定目錄項目、說明、數量／工時、單價／時薪及成本，顯示逐列總額。Calculated 依列重算，Fixed 可手動指定套裝價格，Update Total 將列小計套回價格。加入文件時依各列原價比例分攤套裝價格，保留成本與稅額。
 
 程式入口為 [inventory-labor.tsx](../../components/inventory-labor.tsx)、[canned-jobs.tsx](../../components/canned-jobs.tsx)、[canned-jobs.ts](../../lib/canned-jobs.ts) 與 [inventory-handlers.ts](../../mocks/inventory-handlers.ts)。
+
+舊套裝只有 partIds／serviceIds 時，使用與新套裝相同的工資計價規則展開。明確 0 元費率及固定價會保留，僅編輯套裝說明可維持各列與總價。文件列另保存套裝說明及有效分攤價。
+
+## 草稿來源關聯
+
+文件內建立採購單前先持久化草稿，API 驗證草稿擁有者、客戶、車輛與可編輯狀態。採購單保存 sourceDraftId、sourceDocumentKind、documentId、customerId、vehicleId 與 workOrderId。新工單正式保存後可在工單的 Purchases 看見同一採購單。
+
+正式提交前檢查採購是否已綁定其他文件，通過後回填來源關聯。採購下單與文件提交各有去重，重試沿用同一筆採購及文件。實作位於 [document-procurement.ts](../../lib/document-procurement.ts) 及 [document-draft-commit.ts](../../mocks/document-draft-commit.ts)。

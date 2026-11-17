@@ -7,6 +7,7 @@ import { disclaimerPresets } from "@/lib/disclaimers";
 /* eslint-disable @next/next/no-img-element -- Editor previews display browser-local image data URLs. */
 
 import { useState } from "react";
+import Link from "next/link";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
@@ -236,6 +237,8 @@ export function InvoiceSettings() {
             {[
               ["inspectionHeaderColor", "Header color"],
               ["inspectionChecklistColor", "Checklist color"],
+              ["inspectionTextColor", "Text color"],
+              ["inspectionBannerColor", "Banner color"],
             ].map(([key, label]) => (
               <Field key={key} label={t(label)}>
                 <input
@@ -243,6 +246,30 @@ export function InvoiceSettings() {
                   value={String(values[key])}
                   onChange={(event) => change(key, event.target.value)}
                 />
+              </Field>
+            ))}
+            {(
+              [
+                ["inspectionLogoSize", "Logo size", 30, 220, 90],
+                [
+                  "inspectionCompanyFontSize",
+                  "Company name font size",
+                  14,
+                  48,
+                  27,
+                ],
+              ] as const
+            ).map(([key, label, min, max, fallback]) => (
+              <Field key={key} label={t(label)}>
+                <input
+                  name={key}
+                  type="range"
+                  min={min}
+                  max={max}
+                  value={Number(values[key] ?? fallback)}
+                  onChange={(event) => change(key, Number(event.target.value))}
+                />
+                <output>{String(values[key] ?? fallback)}px</output>
               </Field>
             ))}
             <Field label={t("Inspection disclaimer")}>
@@ -922,18 +949,45 @@ export function ShopRulesSettings() {
           </div>
         )}
         {tab === "Payment terms" && (
-          <Field label={t("Default payment terms")}>
-            <select
-              value={String(values.paymentTerms)}
-              onChange={(event) => change("paymentTerms", event.target.value)}
-            >
-              {paymentTerms.map((value) => (
-                <option key={value} value={value}>
-                  {t(value)}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="editor-property-fields">
+            <Field label={t("Default payment terms")}>
+              <select
+                name="paymentTerms"
+                value={String(values.paymentTerms)}
+                onChange={(event) => change("paymentTerms", event.target.value)}
+              >
+                {paymentTerms.map((value) => (
+                  <option key={value} value={value}>
+                    {t(value)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("Payment details")}>
+              <textarea
+                name="paymentDetails"
+                rows={4}
+                value={String(values.paymentDetails || "")}
+                onChange={(event) =>
+                  change("paymentDetails", event.target.value)
+                }
+              />
+            </Field>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                name="showPaymentDetails"
+                checked={values.showPaymentDetails !== false}
+                onChange={(event) =>
+                  change("showPaymentDetails", event.target.checked)
+                }
+              />
+              {t("Show payment details on invoice")}
+            </label>
+            <Link href="/settings/?panel=payments" className="text-link">
+              {t("Payment setup")}
+            </Link>
+          </div>
         )}
         <p className="rule-application-note">
           {t(

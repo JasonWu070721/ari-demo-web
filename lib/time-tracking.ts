@@ -148,12 +148,29 @@ export function timeActivities(db: Database): TimeActivity[] {
     })),
   ];
 }
+export function timeInputValue(value = new Date().toISOString()) {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 23);
+}
+
 export function normalizeTimeEntry(
   data: Record<string, unknown>,
   current?: DemoRecord,
 ) {
-  const startedAt = String(data.startedAt || ""),
-    endedAt = String(data.endedAt || "");
+  const enteredStart = String(data.startedAt || "");
+  const enteredEnd = String(data.endedAt || "");
+  const startedAt =
+    current?.startedAt &&
+    Date.parse(enteredStart) === Date.parse(String(current.startedAt))
+      ? String(current.startedAt)
+      : enteredStart;
+  const endedAt =
+    current?.endedAt &&
+    Date.parse(enteredEnd) === Date.parse(String(current.endedAt))
+      ? String(current.endedAt)
+      : enteredEnd;
   if (
     !validBookingDate(startedAt.slice(0, 10)) ||
     Number.isNaN(Date.parse(startedAt)) ||
@@ -170,6 +187,8 @@ export function normalizeTimeEntry(
     throw new Error("Enter a valid non-negative duration.");
   return {
     ...data,
+    startedAt,
+    endedAt,
     hours,
     status: endedAt ? "Stopped" : data.status,
     version: Number(current?.version || 0) + 1,

@@ -33,6 +33,19 @@ export function getStorageMode() {
 }
 let pending: Promise<void> = Promise.resolve();
 
+function withoutDocumentDetails(html: string) {
+  return html
+    .replace(
+      '<p>${part.Description == part.Name ? "" : part.Description}</p>',
+      "",
+    )
+    .replace(
+      '<p>${labor.Description == labor.Name ? "" : labor.Description}</p>',
+      "",
+    )
+    .replace("<p>${receipt.FeeLabel} ${currency(receipt.Fee)}</p>", "");
+}
+
 function migrate(database: Database) {
   database.replica.templateHistory ??= [];
   database.replica.templateJobs ??= [];
@@ -501,7 +514,8 @@ function migrate(database: Database) {
         "里程 ${vehicle.milage}</p>",
       );
       return template.channel === "Document" &&
-        template.html === previous &&
+        (template.html === previous ||
+          template.html === withoutDocumentDetails(previous)) &&
         html !== previous
         ? { ...template, html }
         : template;
@@ -559,7 +573,8 @@ function migrate(database: Database) {
         .replace("<p>採購編號 ${selectedItem.PONumber}</p>", "");
       return template.channel === "Document" &&
         html !== previous &&
-        template.html === previous
+        (template.html === previous ||
+          template.html === withoutDocumentDetails(previous))
         ? { ...template, html, version: template.version + 1 }
         : template;
     };
@@ -630,6 +645,22 @@ function migrate(database: Database) {
     }
     for (const payment of database.payments) payment.version ??= 1;
   }
+  if (database.replica.schemaVersion < 12) {
+    const upgradeDetails = (template: TemplateRecord) => {
+      const html = defaultDocumentHtml(template.type, template.style);
+      return template.channel === "Document" &&
+        !template.customLayout &&
+        template.html !== html &&
+        template.html === withoutDocumentDetails(html)
+        ? { ...template, html, version: template.version + 1 }
+        : template;
+    };
+    for (const row of database.replica.records.templates)
+      Object.assign(row, upgradeDetails(asTemplate(row)));
+    for (const document of [...database.workOrders, ...database.invoices])
+      if (document.templateSnapshot)
+        document.templateSnapshot = upgradeDetails(document.templateSnapshot);
+  }
   purgeExpiredTrash(database);
   for (const role of database.replica.records.roles) {
     if (
@@ -646,7 +677,7 @@ function migrate(database: Database) {
         ),
       ];
   }
-  database.replica.schemaVersion = 11;
+  database.replica.schemaVersion = 12;
   return database;
 }
 

@@ -7,12 +7,14 @@ export interface PaymentFeePolicy {
   fixed: number;
   paidByClient: boolean;
   provider: string;
+  label?: string;
 }
 
 export function paymentFeePolicy(
   db: Database,
   method: Payment["method"],
   terminalId?: string,
+  processor?: string,
 ): PaymentFeePolicy {
   const preferences = db.replica.preferences;
   const terminal = db.replica.records.terminals.find(
@@ -30,14 +32,27 @@ export function paymentFeePolicy(
           ? Number(preferences.onlineFeeValue || 0)
           : 0,
       paidByClient: preferences.onlineFeePaidByClient === true,
-      provider: String(preferences.primaryProcessor || "Online Payment"),
+      provider:
+        processor || String(preferences.primaryProcessor || "Online Payment"),
+      label: String(preferences.onlineFeeLabel || "線上付款處理費"),
     };
   if (method === "Card" && terminal)
     return {
       mode: "POS",
-      percent: Number(preferences.posFeePercent || 0),
-      fixed: Number(preferences.posFeeFixed || 0),
-      paidByClient: true,
+      percent:
+        preferences.posFeeType === "Fixed"
+          ? 0
+          : preferences.posFeeType === "Percent"
+            ? Number(preferences.posFeeValue || 0)
+            : Number(preferences.posFeePercent || 0),
+      fixed:
+        preferences.posFeeType === "Percent"
+          ? 0
+          : preferences.posFeeType === "Fixed"
+            ? Number(preferences.posFeeValue || 0)
+            : Number(preferences.posFeeFixed || 0),
+      paidByClient: preferences.posFeePaidByClient !== false,
+      label: String(preferences.posFeeLabel || "刷卡處理費"),
       provider: String(terminal.provider),
     };
   return {
@@ -47,6 +62,55 @@ export function paymentFeePolicy(
     paidByClient: false,
     provider: "Manual",
   };
+}
+
+export const onlineProcessors = [
+  "Square",
+  "Stripe",
+  "PayPal",
+  "360Payments",
+  "Helcim",
+];
+
+export function boundPaymentProvider(
+  payment: Pick<Payment, "feePolicy" | "provider">,
+) {
+  return payment.feePolicy?.provider || payment.provider || "";
+}
+
+export function validateTerminalProvider(db: Database, terminalId: string) {
+  const terminal = db.replica.records.terminals.find(
+    (row) => row.id === terminalId && row.status === "Connected",
+  );
+  if (
+    !terminal ||
+    !["Square", "360Payments"].includes(String(terminal.provider))
+  )
+    throw new Error("Select a connected POS terminal.");
+  if (db.replica.preferences[`integration.${terminal.provider}`] !== true)
+    throw new Error(
+      "Connect the terminal’s payment provider in Settings before using POS.",
+    );
+  return terminal;
+}
+
+export function validatePaymentProvider(
+  db: Database,
+  payment: Pick<Payment, "method" | "terminalId" | "feePolicy" | "provider">,
+) {
+  if (payment.method === "Card" && payment.terminalId)
+    validateTerminalProvider(db, payment.terminalId);
+  if (payment.method === "Online Payment") {
+    const provider = boundPaymentProvider(payment);
+    if (!onlineProcessors.includes(provider))
+      throw new Error(
+        "Choose a connected processor in the pending payment editor before processing.",
+      );
+    if (db.replica.preferences[`integration.${provider}`] !== true)
+      throw new Error(
+        "Reconnect this payment’s bound processor or explicitly select another processor in the pending payment editor.",
+      );
+  }
 }
 
 export function feePolicyTotal(policy: PaymentFeePolicy, amount: number) {

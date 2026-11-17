@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AccountOperationSettings } from "./account-operation-settings";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
@@ -15,12 +16,28 @@ export function PosSettings() {
   const [provider, setProvider] = useState("Square");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [percent, setPercent] = useState(
-    Number(db.replica.preferences.posFeePercent || 0),
+  const [paidByClient, setPaidByClient] = useState(
+    db.replica.preferences.posFeePaidByClient !== false,
   );
-  const [fixed, setFixed] = useState(
-    Number(db.replica.preferences.posFeeFixed || 0),
+  const [label, setLabel] = useState(
+    String(db.replica.preferences.posFeeLabel || "刷卡處理費"),
   );
+  const [feeType, setFeeType] = useState(
+    String(
+      db.replica.preferences.posFeeType ||
+        (db.replica.preferences.posFeePercent ? "Percent" : "Fixed"),
+    ),
+  );
+  const [feeValue, setFeeValue] = useState(
+    Number(
+      db.replica.preferences.posFeeValue ??
+        (db.replica.preferences.posFeePercent ||
+          db.replica.preferences.posFeeFixed ||
+          0),
+    ),
+  );
+  const providerConnected =
+    db.replica.preferences[`integration.${provider}`] === true;
   return (
     <section className="panel preference-panel">
       <div className="section-heading">
@@ -47,7 +64,13 @@ export function PosSettings() {
                 {t("Merchant ID")} {String(row.merchantId)}
               </small>
             </div>
-            <Badge status={String(row.status)} />
+            <Badge
+              status={
+                db.replica.preferences[`integration.${row.provider}`] === true
+                  ? String(row.status)
+                  : "Disconnected"
+              }
+            />
             {row.status === "Connected" && (
               <button
                 className="button small"
@@ -92,8 +115,12 @@ export function PosSettings() {
             await api("/preferences", {
               method: "PATCH",
               body: JSON.stringify({
-                posFeePercent: percent,
-                posFeeFixed: fixed,
+                posFeePaidByClient: paidByClient,
+                posFeeLabel: label.trim(),
+                posFeeType: feeType,
+                posFeeValue: feeValue,
+                posFeePercent: feeType === "Percent" ? feeValue : 0,
+                posFeeFixed: feeType === "Fixed" ? feeValue : 0,
               }),
             });
             await reload();
@@ -107,33 +134,65 @@ export function PosSettings() {
           }
         }}
       >
-        <h3>{t("Processing fee")}</h3>
+        <h3>{t("POS Processing Fees")}</h3>
+        <label className="check-field">
+          <input
+            type="checkbox"
+            checked={paidByClient}
+            onChange={(event) => setPaidByClient(event.target.checked)}
+          />
+          {t("Pass fee to client")}
+        </label>
         <div className="form-grid">
-          <Field label={t("Processing fee (%)")}>
+          <Field label={t("Processing Fee Label")}>
             <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              value={percent}
+              value={label}
               required
-              onChange={(event) => setPercent(Number(event.target.value))}
+              maxLength={80}
+              onChange={(event) => setLabel(event.target.value)}
             />
           </Field>
-          <Field label={t("Fixed processing fee")}>
+          <Field label={t("Fee type")}>
+            <select
+              value={feeType}
+              onChange={(event) => setFeeType(event.target.value)}
+            >
+              <option value="Percent">{t("Percentage")}</option>
+              <option value="Fixed">{t("Fixed amount")}</option>
+            </select>
+          </Field>
+          <Field
+            label={t(
+              feeType === "Percent"
+                ? "Processing fee (%)"
+                : "Fixed processing fee",
+            )}
+          >
             <input
               type="number"
               min="0"
+              max={feeType === "Percent" ? 100 : undefined}
               step="0.01"
-              value={fixed}
+              value={feeValue}
               required
-              onChange={(event) => setFixed(Number(event.target.value))}
+              onChange={(event) => setFeeValue(Number(event.target.value))}
             />
           </Field>
         </div>
+        {!db.replica.preferences.posFeeType &&
+          Number(db.replica.preferences.posFeePercent) > 0 &&
+          Number(db.replica.preferences.posFeeFixed) > 0 && (
+            <p className="muted">
+              {t("Current POS fee")} ·{" "}
+              {Number(db.replica.preferences.posFeePercent)}% +{" "}
+              {money(Number(db.replica.preferences.posFeeFixed))}
+            </p>
+          )}
         <p className="muted">
           {t(
-            "The fee is added to the mock terminal charge and shown separately from invoice payments.",
+            paidByClient
+              ? "The client pays the POS processing fee in addition to the invoice payment."
+              : "The shop pays the POS processing fee from the settlement.",
           )}
         </p>
         <button className="button" disabled={busy} type="submit">
@@ -180,10 +239,30 @@ export function PosSettings() {
                   value={provider}
                   onChange={(event) => setProvider(event.target.value)}
                 >
-                  <option>Square</option>
-                  <option>360Payments</option>
+                  {["Square", "360Payments"].map((value) => (
+                    <option key={value} value={value}>
+                      {value} ·{" "}
+                      {t(
+                        db.replica.preferences[`integration.${value}`] === true
+                          ? "Connected"
+                          : "Disconnected",
+                      )}
+                    </option>
+                  ))}
                 </select>
               </Field>
+              {!providerConnected && (
+                <p className="form-error">
+                  {t(
+                    "Connect this payment provider before pairing a terminal.",
+                  )}{" "}
+                  <Link
+                    href={`/settings/?panel=payments&provider=${encodeURIComponent(provider)}`}
+                  >
+                    {t("Open payment provider setup")}
+                  </Link>
+                </p>
+              )}
               {[
                 ["name", "Device Label", "櫃台刷卡機"],
                 ["merchantId", "Merchant ID", "DEMO-MERCHANT-TW"],
@@ -219,7 +298,11 @@ export function PosSettings() {
               >
                 {t("Cancel")}
               </button>
-              <button className="button primary" type="submit" disabled={busy}>
+              <button
+                className="button primary"
+                type="submit"
+                disabled={busy || !providerConnected}
+              >
                 {t(busy ? "Pairing…" : "Connect Terminal")}
               </button>
             </div>

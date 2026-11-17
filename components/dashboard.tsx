@@ -7,6 +7,7 @@ import { RefreshCw, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 import { dashboardPeriods, type DashboardData } from "@/lib/dashboard";
+import { dashboardDrilldown } from "@/lib/workspace-navigation";
 import type { DemoRecord } from "@/lib/replica";
 import type { Period } from "@/lib/selectors";
 import { useWorkspace } from "./workspace-provider";
@@ -247,14 +248,17 @@ export function Dashboard() {
             <DashboardWidget
               title="Payments by Type"
               filter={periodFilter("payments")}
-              link="/payments/"
+              link={dashboardDrilldown("payments", periods.payments)}
             >
               <ReportBars series={data.paymentsByType} primary="Payments" />
               {!data.paymentsByType.length && (
                 <p className="empty-hint">{t("No payments in this period.")}</p>
               )}
             </DashboardWidget>
-            <DashboardWidget title="Payments by Month" link="/payments/">
+            <DashboardWidget
+              title="Payments by Month"
+              link={dashboardDrilldown("payments", periods.payments)}
+            >
               <ReportBars series={data.paymentsByMonth} primary="Payments" />
             </DashboardWidget>
             {(["purchases", "expenses", "profit"] as const).map((key) => (
@@ -268,7 +272,7 @@ export function Dashboard() {
                       : "Profit"
                 }
                 filter={periodFilter(key)}
-                link={key === "profit" ? "/reports/" : "/accounting/"}
+                link={dashboardDrilldown(key, periods[key])}
               >
                 {key === "profit" ? (
                   <dl className="dashboard-profit-breakdown">
@@ -342,7 +346,7 @@ export function Dashboard() {
             <DashboardWidget
               title="Upcoming Appointments"
               filter={periodFilter("appointments", true)}
-              link="/appointments/"
+              link={dashboardDrilldown("appointments", periods.appointments)}
             >
               {grid(
                 "appointments",

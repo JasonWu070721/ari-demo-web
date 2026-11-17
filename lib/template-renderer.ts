@@ -1,5 +1,7 @@
 import { inspectionAppearance, inspectionFonts } from "./inspection-settings";
 import { receiptContext } from "./payment-receipts";
+import { invoiceBalanceDue, roundMoney } from "./payments";
+import { excludedInvoiceStatuses } from "./invoice-status";
 import {
   normalizeOdometerUnit,
   vehicleOdometerUnit,
@@ -288,18 +290,32 @@ function lineContext(
     [`${prefix}.ItemNumber`]:
       part?.sku || `${prefix === "part" ? "PT" : "LAB"}-${index + 1}`,
     [`${prefix}.Name`]: item.name,
-    [`${prefix}.Description`]: item.name,
+    [`${prefix}.Description`]: item.description ?? item.name,
     [`${prefix}.Quantity`]: item.quantity,
-    [`${prefix}.Unit`]: part?.unit || "件",
+    [`${prefix}.Unit`]:
+      item.unit ??
+      part?.unit ??
+      (prefix === "labor"
+        ? item.pricingMode === "Fixed"
+          ? "次"
+          : "小時"
+        : "件"),
     [`${prefix}.Price`]: item.price,
     [`${prefix}.Cost`]: item.cost ?? part?.cost ?? 0,
     [`${prefix}.Total`]: item.quantity * item.price,
     [`${prefix}.Hours`]: item.quantity,
     [`${prefix}.Rate`]: item.price,
+    [`${prefix}.FixedRate`]: item.pricingMode === "Fixed" ? item.price : 0,
+    [`${prefix}.PricingMode`]: item.pricingMode || "Hourly",
+    [`${prefix}.Taxable`]: (item.taxable ?? item.taxRate !== 0) ? 1 : 0,
   };
 }
 
-function buildContext(db: Database, target: RenderTarget): RenderContext {
+export function buildTemplateContext(
+  db: Database,
+  target: RenderTarget,
+  customLayout = false,
+): RenderContext {
   if (target.kind === "Payment") return receiptContext(db, target.id);
   const preferences = db.replica.preferences;
   const invoice =
@@ -345,9 +361,10 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
     throw new Error("Record not found.");
   const document = invoice || order;
   const items = document?.items || [];
-  const visibleItems = preferences.hideDeclined
-    ? items.filter((i) => !i.declined)
-    : items;
+  const visibleItems =
+    !customLayout && preferences.hideDeclined
+      ? items.filter((i) => !i.declined)
+      : items;
   const subtotal = orderTotal(items);
   const discount = document?.discount || 0;
   const tax = documentTax(items, document);
@@ -439,7 +456,10 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
     "selectedItem.Other": document?.other || 0,
     "selectedItem.Total": total,
     "selectedItem.PaidAmount": paid,
-    "selectedItem.BalanceDue": Math.max(0, total - paid),
+    "selectedItem.BalanceDue":
+      linked?.kind === "Invoice"
+        ? invoiceBalanceDue(linked)
+        : Math.max(0, total - paid),
     "selectedItem.Notes":
       document?.notes ||
       String(inspection?.notes || reminder?.name || appointment?.service || ""),
@@ -539,15 +559,20 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
         .filter((row) => !row.declined)
         .reduce((sum, row) => sum + row.quantity * (row.cost || 0), 0) -
       discount,
-    online_invoice_link: `${window.location.origin}/client-portal/?${inspection ? `inspectionId=${encodeURIComponent(inspection.id)}` : invoice?.id || linked?.id ? `documentId=${encodeURIComponent(invoice?.id || linked?.id || "")}` : `customerId=${encodeURIComponent(customer?.id || "")}`}`,
+    online_invoice_link: `${typeof window === "undefined" ? "" : window.location.origin}/client-portal/?${inspection ? `inspectionId=${encodeURIComponent(inspection.id)}` : invoice?.id || linked?.id ? `documentId=${encodeURIComponent(invoice?.id || linked?.id || "")}` : `customerId=${encodeURIComponent(customer?.id || "")}`}`,
 
     online_booking_link: "/booking/",
-    document_items: items
-      .map((i) => `${i.name} × ${i.quantity} ${money(i.price * i.quantity)}`)
+    document_items: visibleItems
+      .map(
+        (i) =>
+          `${i.name}${i.description && i.description !== i.name ? ` — ${i.description}` : ""} × ${i.quantity} ${i.unit || ""} ${money(i.price * i.quantity)}`,
+      )
       .join("\n"),
-    statement_total: db.invoices
-      .filter((i) => i.customerId === customer?.id && i.kind === "Invoice")
-      .reduce((sum, i) => sum + i.total - i.paid, 0),
+    statement_total: roundMoney(
+      db.invoices
+        .filter((i) => i.customerId === customer?.id && i.kind === "Invoice")
+        .reduce((sum, i) => sum + invoiceBalanceDue(i), 0),
+    ),
     employee_name: String(employee?.name || ""),
     payroll_hours: db.replica.records.timeEntries
       .filter((entry) => entry.employeeId === employee?.id)
@@ -614,12 +639,17 @@ function buildContext(db: Database, target: RenderTarget): RenderContext {
         .map((item, index) => lineContext(item, index, db, "labor")),
       diagClass: diagnostics,
       statementClass: db.invoices
-        .filter((i) => i.customerId === customer?.id && i.kind === "Invoice")
+        .filter(
+          (i) =>
+            i.customerId === customer?.id &&
+            i.kind === "Invoice" &&
+            !excludedInvoiceStatuses.includes(i.status),
+        )
         .map((i) => ({
           "statement.Number": i.number,
           "statement.Date": i.createdAt,
           "statement.Total": i.total,
-          "statement.Balance": i.total - i.paid,
+          "statement.Balance": invoiceBalanceDue(i),
         })),
       historyClass: db.workOrders
         .filter((o) => o.vehicleId === vehicle?.id)
@@ -638,7 +668,6 @@ export async function renderTemplate(
   target: RenderTarget,
   draft?: TemplateRecord,
 ): Promise<RenderedTemplate> {
-  const context = buildContext(db, target);
   const document =
     target.kind === "Invoice"
       ? db.invoices.find((i) => i.id === target.id)
@@ -657,6 +686,11 @@ export async function renderTemplate(
       : snapshot?.id && snapshot.id === templateId
         ? snapshot
         : undefined);
+  const context = buildTemplateContext(
+    db,
+    target,
+    template?.customLayout === true,
+  );
   const design =
     template?.channel === "Email" ? parseEmailDesign(template.design) : null;
   const source = target.sticker
@@ -831,6 +865,24 @@ export async function renderTemplate(
     220,
     Math.max(30, Number(preferences.logoSize) || 90),
   );
+  const defaultAppearanceCss = template?.customLayout
+    ? ""
+    : `
+    .document-layout header h1{font-size:${companySize}px}
+    .document-layout header img{width:${logoSize}px}
+    .document-layout td:nth-child(2){text-align:${preferences.descriptionLeft === false ? "center" : "left"}}
+  `;
+  const inspectionAppearanceCss =
+    target.kind === "Inspection"
+      ? `
+    body{font-size:${appearance.fontSize}px;color:${appearance.textColor}}
+    .document-layout>header{color:${appearance.headerColor};border-color:${appearance.headerColor}}
+    .document-layout header h1{font-size:${appearance.companyFontSize}px}
+    .document-layout header img{width:${appearance.logoSize}px}
+    .document-layout h2{background:${appearance.bannerColor};padding:8px 12px}
+    th{background:${appearance.checklistColor}}
+  `
+      : "";
   if (target.sticker) {
     if (preferences.stickerShowQr !== false) {
       const { toDataURL } = await import("qrcode");
@@ -877,7 +929,7 @@ export async function renderTemplate(
     html: previewHtml(
       rendered.innerHTML,
       target.kind === "Inspection" ? appearance.font : template?.font,
-      `.document-layout header h1{font-size:${companySize}px}.document-layout header img{width:${logoSize}px}.document-layout td:nth-child(2){text-align:${preferences.descriptionLeft === false ? "center" : "left"}}${target.kind === "Inspection" ? `body{font-size:${Math.min(24, Math.max(10, Number(preferences.inspectionFontSize) || 13))}px}.document-layout>header{color:${/^#[0-9a-f]{6}$/i.test(String(preferences.inspectionHeaderColor)) ? preferences.inspectionHeaderColor : "#32583e"}}th{background:${/^#[0-9a-f]{6}$/i.test(String(preferences.inspectionChecklistColor)) ? preferences.inspectionChecklistColor : "#f0f4ef"}}` : ""}`,
+      defaultAppearanceCss + inspectionAppearanceCss,
     ),
     templateId: template?.id || "default",
     templateVersion: template?.version || 1,

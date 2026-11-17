@@ -17,6 +17,7 @@ export function ProcurementDialog({
   onSelect,
   vendorId,
   workOrderId = "",
+  draftId,
 }: {
   onClose: () => void;
   onComplete?: (records: DemoRecord[]) => void | Promise<void>;
@@ -26,6 +27,7 @@ export function ProcurementDialog({
   ) => void | Promise<void>;
   vendorId?: string;
   workOrderId?: string;
+  draftId?: string;
 }) {
   const { db, reload, notify } = useWorkspace();
   const { t } = useI18n();
@@ -316,6 +318,7 @@ export function ProcurementDialog({
                   })),
                   notes,
                   workOrderId,
+                  draftId,
                 }),
               });
               await reload();

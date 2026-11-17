@@ -69,3 +69,11 @@ Dashboard 的 3／6／12 個月視窗提供每月 Estimate／Invoice 數量、�
 報表 UI 與 API 共用 `reportDateBases`，包含 Created Date、Updated Date、Invoice Date、Paid Date。報表及 Dashboard 的 CSV／Excel／PDF 匯出使用 `Reports.Create`，`Reports.View` 控制檢視。舊 Reports.Export 由遷移及權限相容處理。共用列表的 CSV／Excel 匯出使用目前分頁、排序、篩選及可見欄位。
 
 圖表與計算入口為 [dashboard-monthly-chart.tsx](../../components/dashboard-monthly-chart.tsx)、[dashboard.ts](../../lib/dashboard.ts) 及 [reporting.ts](../../lib/reporting.ts)。
+
+## Widget 明細導向
+
+Purchases 與 Expenses 的 View all 帶入對應會計分頁及期間。Profit 帶入 P&L 報表與期間，Payments 帶入付款清單期間，Upcoming Appointments 帶入獨立預約清單及期間。網址使用 tab、interval、from、to 等 query，重新整理可還原初始條件。
+
+導向規則與日期解析位於 [workspace-navigation.ts](../../lib/workspace-navigation.ts)。會計與付款列表的初始日期由 RecordGrid 接收，後續篩選操作沿用同一元件。
+
+應收欄位共用 invoiceBalanceDue。工料報表的 Description 與 Unit 使用文件列快照，客戶／帳單表、Statement 與匯出的應收排除條件一致。

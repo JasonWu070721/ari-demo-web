@@ -3,7 +3,7 @@ import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
 import { dateBounds } from "./date-ranges";
 import { localDate, orderTotal, dateOnly } from "./format";
-import { roundMoney } from "./payments";
+import { invoiceBalanceDue, roundMoney } from "./payments";
 import {
   buildReport,
   paymentEvents,
@@ -327,7 +327,7 @@ export function buildDashboard(
         vehicle: vehicle(row.vehicleId),
         total: row.total,
         paid: row.paid,
-        balance: roundMoney(row.total - row.paid),
+        balance: invoiceBalanceDue(row),
         dueAt: row.dueAt,
         status: row.manualStatus
           ? publicInvoiceStatus(row)

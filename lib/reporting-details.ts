@@ -1,7 +1,7 @@
 import type { Database, Invoice } from "./types";
 import type { DemoRecord } from "./replica";
 import { orderTotal, documentTax } from "./format";
-import { roundMoney } from "./payments";
+import { invoiceBalanceDue, roundMoney } from "./payments";
 import {
   accountingBalance,
   accountingLines,
@@ -58,7 +58,7 @@ export function invoiceReportRow(db: Database, invoice: Invoice): DemoRecord {
     paid: invoice.paid,
     paidAt: invoice.paidAt || "",
     dueAt: invoice.dueAt,
-    balance: roundMoney(invoice.total - invoice.paid),
+    balance: invoiceBalanceDue(invoice),
     wipAt: job?.wipAt || "",
     completedAt: job?.completedAt || "",
     referenceId: invoice.id,
@@ -123,7 +123,7 @@ export function invoiceTransactionRows(
       partId: item.partId || item.id,
       partNumber: part?.sku || "",
       name: item.name,
-      description: item.name,
+      description: item.description ?? item.name,
       type: item.type,
       quantity: item.quantity,
       price: item.price,
@@ -132,7 +132,7 @@ export function invoiceTransactionRows(
       cost,
       profit: roundMoney(amount - cost),
       taxRate,
-      taxable: taxRate > 0,
+      taxable: item.taxable ?? taxRate > 0,
       tax: roundMoney((amount * taxRate) / 100),
       vendor: String(vendor?.name || part?.supplier || ""),
       unit: item.unit || part?.unit || "",

@@ -68,3 +68,13 @@
 Inspection Template Settings 提供 Arial、Georgia、Verdana、Times New Roman、Tahoma、Trebuchet MS、Andale Mono、Comic Sans MS，字級、標題／檢查表色彩、logo／banner、聲明覆寫及還原預設外觀。建立檢查時保存外觀快照，後續模板調整可與既有檢查結果各自追溯。
 
 Pictures 的 Photo source 提供 Camera／Gallery，點選既有照片可開啟 Delete image。相機使用裝置原生 capture 選擇器，檔案保存在本機示範檢查資料。每批最多 10 張、每份檢查最多 50 張，支援註解、排序與刪除。程式入口為 [inspection-settings.ts](../../lib/inspection-settings.ts)、[inspection-workspace.tsx](../../components/inspection-workspace.tsx) 及 [service-reminders.ts](../../lib/service-reminders.ts)。
+
+## 預約清單與分享控制
+
+Appointments header 提供 Appointment list／Calendar、About booking、Booking settings 與 Refresh。獨立清單可選 Today、Tomorrow、Next 7 Days、Next 30 Days、All upcoming 與 ALL，搜尋包含客戶、車牌、服務及技師。清單列可開啟原預約詳情。
+
+Scan QR code 使用示範輸入，可填 appointmentId、`ari:appointment:<id>` 或含 appointmentId 的連結，查找到資料後開啟詳情。日曆提供 Offline Unconfirmed／Confirmed、Online Unconfirmed／Confirmed 與 Online Canceled 圖例，取消的預約保留可檢視狀態。
+
+Booking settings 的分享區提供 Copy Link、Copy HTML Code 與 Print QR Code。複製結果有操作回饋，QR 列印等待 iframe 內容載入。分享連結使用目前網站來源，網站訪問仍由 Codex 私人權限控制。
+
+Inspection appearance 除字型、本文字級、標題及檢查表色彩，另有本文顏色、橫幅顏色、Logo 尺寸與公司名稱字級。全域設定作為新模板／檢查的預設，模板設定可覆寫。建立檢查時保存生效外觀，列印與預覽依檢查快照呈現。

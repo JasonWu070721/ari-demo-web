@@ -1,4 +1,9 @@
 import {
+  documentLineTax,
+  normalizeDocumentLine,
+  serviceDocumentLine,
+} from "@/lib/document-lines";
+import {
   copiedDocumentValues,
   draftDocument,
   valuesFromDocument,
@@ -16,12 +21,7 @@ import {
   type DocumentDraft,
   type DocumentDraftValues,
 } from "@/lib/document-drafts";
-import {
-  defaultItemTax,
-  defaultLaborPrice,
-  laborServicePricing,
-  markedPartPrice,
-} from "@/lib/business-rules";
+import { defaultLaborPrice, markedPartPrice } from "@/lib/business-rules";
 import { laborCatalog } from "./diagnostic-handlers";
 import type { LineItem } from "@/lib/types";
 const base = "*/api/v1/document-drafts";
@@ -338,13 +338,12 @@ export const documentDraftHandlers = [
         const service = db.replica.records.services.find(
           (row) => row.id === id,
         )!;
-        items.push({
-          id: crypto.randomUUID(),
-          name: String(service.name),
-          type: "Labor",
-          ...laborServicePricing(db, service, vehicle.customerId),
-          taxRate: defaultItemTax(db, "Labor", vehicle.customerId),
-        });
+        items.push(
+          normalizeDocumentLine(
+            serviceDocumentLine(db, service, vehicle.customerId),
+            draft.values.taxRate,
+          ),
+        );
       }
     }
     if (body.guideId) {
@@ -369,10 +368,15 @@ export const documentDraftHandlers = [
         items.push({
           id: crypto.randomUUID(),
           name: guide.name,
+          description: guide.description,
           type: "Labor",
+          pricingMode: "Hourly",
+          hours: guide.hours,
+          rate: defaultLaborPrice(db, vehicle.customerId),
+          unit: "小時",
           quantity: guide.hours,
           price: defaultLaborPrice(db, vehicle.customerId),
-          taxRate: defaultItemTax(db, "Labor", vehicle.customerId),
+          ...documentLineTax(db, "Labor", vehicle.customerId),
         });
       for (const part of guide.parts.filter((part) =>
         body.partIds!.includes(part.id),
@@ -381,12 +385,14 @@ export const documentDraftHandlers = [
         items.push({
           id: crypto.randomUUID(),
           name: part.name,
+          description: existing?.description,
+          unit: existing?.unit || "件",
           type: "Part",
           partId: existing?.id,
           quantity: part.quantity,
           cost: part.cost,
           price: markedPartPrice(db, part.cost, part.price, vehicle.customerId),
-          taxRate: defaultItemTax(db, "Part", vehicle.customerId),
+          ...documentLineTax(db, "Part", vehicle.customerId),
         });
       }
     }
@@ -410,7 +416,9 @@ export const documentDraftHandlers = [
     if (items.length)
       draft.values.items = [
         ...draft.values.items.filter((row) => row.name.trim() || row.partId),
-        ...items,
+        ...items.map((item) =>
+          normalizeDocumentLine(item, draft.values.taxRate),
+        ),
       ];
     if (draft.values.discountRule)
       draft.values.discount = discountAmount(

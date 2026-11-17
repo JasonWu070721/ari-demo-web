@@ -90,6 +90,12 @@ UI 與版本 API 分別位於 [template-studio.tsx](../../components/template-st
 
 HTML、樣式及圖片／連結 URL 經清理後放入 sandbox iframe。預設模板依列印偏好顯示區塊，自訂版面保存使用者的模板設定。
 
+`customLayout` 自訂模板由模板內容控制列與區塊顯示。全域 Hide declined、data-print-option、公司名稱字級、Logo 尺寸與說明欄對齊設定只套用預設版面。自訂模板仍可透過佔位符使用文件資料，拒絕項目的金額仍依文件有效工料規則計算。
+
+逐列資料包含 part.Name／Description／Unit、labor.Name／Description／Unit／PricingMode／FixedRate／Taxable。付款收據提供 receipt.FeeLabel 及 receipt.Fee。明細名稱、說明與單位由文件保存值取得，舊列提供相容的回退值。
+
+Profile → Payment terms 可編輯付款資訊並切換 Show payment details。文字持續保存，預設版面的付款資訊區塊依開關顯示。Company email 支援逗號分隔多信箱，沿用共用 email 驗證。
+
 ## 模板驗收
 
 先以發票插入客戶、車輛、日期、PO 與金額運算式，再加入工料重複列並切換不同文件預覽。另以 Payment Receipt 測試多張帳單分攤列及退款後狀態。儲存、還原版本、另一分頁更新與 HTML／JSON 往返均應保留預期內容。

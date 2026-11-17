@@ -1,9 +1,6 @@
 import { packageLines } from "./canned-jobs";
-import {
-  defaultItemTax,
-  defaultLaborPrice,
-  markedPartPrice,
-} from "./business-rules";
+import { documentLineTax, normalizeDocumentLine } from "./document-lines";
+import { defaultLaborPrice, markedPartPrice } from "./business-rules";
 import { roundMoney } from "./payments";
 import type { Database, LineItem } from "./types";
 
@@ -40,6 +37,7 @@ export function packageItems(
   db: Database,
   packageId: string,
   customerId: string,
+  documentTaxRate = Number(db.replica.preferences.taxRate || 0),
 ): LineItem[] {
   const bundle = db.replica.records.packages.find(
     (row) => row.id === packageId,
@@ -69,12 +67,26 @@ export function packageItems(
       ? line.price
       : part
         ? markedPartPrice(db, part.cost, part.price, customerId)
-        : Number(fixed ? service?.price : service?.rate) ||
-          defaultLaborPrice(db, customerId);
+        : Number(
+            (fixed ? service?.price : service?.rate) ??
+              defaultLaborPrice(db, customerId),
+          );
     return {
       id: crypto.randomUUID(),
       name: line.name,
+      description: line.description,
       type: line.type,
+      serviceId: service?.id,
+      ...(line.type === "Labor"
+        ? {
+            pricingMode:
+              line.pricingMode ||
+              (fixed ? ("Fixed" as const) : ("Hourly" as const)),
+            hours: line.hours ?? line.quantity,
+            rate: line.rate ?? price,
+            fixedRate: line.fixedRate ?? line.quantity * price,
+          }
+        : {}),
       quantity: line.quantity,
       price,
       partId: part?.id,
@@ -84,8 +96,11 @@ export function packageItems(
           ? line.cost
           : defaultLaborPrice(db, customerId) *
             (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100)),
-      unit: part?.unit,
-      taxRate: defaultItemTax(db, line.type, customerId),
+      unit:
+        line.unit ||
+        part?.unit ||
+        (line.type === "Labor" ? (fixed ? "次" : "小時") : "件"),
+      ...documentLineTax(db, line.type, customerId),
     };
   });
   if (!items.length)
@@ -111,13 +126,16 @@ export function packageItems(
             ),
           );
     allocated = roundMoney(allocated + amount);
-    return {
-      ...item,
-      price: amount / item.quantity,
-      packageId,
-      packageInstanceId: instanceId,
-      packageName: String(bundle.name),
-      packagePrice: price,
-    };
+    return normalizeDocumentLine(
+      {
+        ...item,
+        price: amount / item.quantity,
+        packageId,
+        packageInstanceId: instanceId,
+        packageName: String(bundle.name),
+        packagePrice: price,
+      },
+      documentTaxRate,
+    );
   });
 }

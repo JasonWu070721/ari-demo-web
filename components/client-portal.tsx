@@ -4,7 +4,11 @@ import { useState } from "react";
 import { CreditCard, MessageSquare, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
-import { onlinePaymentFee } from "@/lib/payments";
+import {
+  canReceivePayment,
+  invoiceBalanceDue,
+  onlinePaymentFee,
+} from "@/lib/payments";
 import { useI18n } from "./i18n-provider";
 import { useWorkspace } from "./workspace-provider";
 import { Badge, Field, PageHeading } from "./ui";
@@ -129,7 +133,13 @@ export function ClientPortal() {
                 <span>{row.number}</span>
                 <strong>{row.title}</strong>
                 <Badge status={row.status} />
-                <span>{money(row.total - row.paid)}</span>
+                <span>
+                  {money(
+                    row.kind === "Estimate"
+                      ? row.total
+                      : invoiceBalanceDue(row),
+                  )}
+                </span>
               </button>
             ))}
           </aside>
@@ -167,7 +177,7 @@ export function ClientPortal() {
                       </button>
                     </form>
                   ) : (
-                    selected.total > selected.paid &&
+                    canReceivePayment(selected) &&
                     db.replica.preferences.hidePayNow !== true && (
                       <button
                         className="button primary"
@@ -183,7 +193,7 @@ export function ClientPortal() {
                         )}
                         onClick={() =>
                           void run(`/invoices/${selected.id}/payments`, {
-                            amount: selected.total - selected.paid,
+                            amount: invoiceBalanceDue(selected),
                             method: "Online Payment",
                             requestId: `portal-${selected.id}-${selected.paid}`,
                           })
@@ -194,7 +204,7 @@ export function ClientPortal() {
                         {money(
                           onlinePaymentFee(
                             db.replica.preferences,
-                            selected.total - selected.paid,
+                            invoiceBalanceDue(selected),
                           ).chargedAmount,
                         )}
                       </button>
@@ -205,7 +215,12 @@ export function ClientPortal() {
                   key={`${selected.id}-${selected.status}-${selected.paid}`}
                   target={{ kind: "Invoice", id: selected.id }}
                 />
-                <ReviewRequest key={selected.id} id={selected.id} kind={selected.kind} customerId={customer}/>
+                <ReviewRequest
+                  key={selected.id}
+                  id={selected.id}
+                  kind={selected.kind}
+                  customerId={customer}
+                />
               </>
             ) : (
               <p className="empty-editor">
@@ -236,7 +251,11 @@ export function ClientPortal() {
                     formType: "Inspection",
                   }}
                 />
-                <ReviewRequest id={row.id} kind="Inspection" customerId={customer}/>
+                <ReviewRequest
+                  id={row.id}
+                  kind="Inspection"
+                  customerId={customer}
+                />
               </details>
             ))}
         </div>

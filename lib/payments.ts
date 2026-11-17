@@ -40,9 +40,16 @@ export function onlinePaymentFee(
 }
 
 export function canReceivePayment(invoice: Invoice) {
-  return (
-    invoice.kind === "Invoice" &&
-    invoice.total > invoice.paid &&
-    !excludedInvoiceStatuses.includes(invoice.status)
-  );
+  return invoiceBalanceDue(invoice) > 0;
+}
+
+export function invoiceBalanceDue(
+  invoice: Pick<Invoice, "kind" | "status" | "total" | "paid">,
+) {
+  if (
+    invoice.kind !== "Invoice" ||
+    excludedInvoiceStatuses.includes(invoice.status)
+  )
+    return 0;
+  return roundMoney(Math.max(0, invoice.total - invoice.paid));
 }

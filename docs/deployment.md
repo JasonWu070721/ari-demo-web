@@ -17,9 +17,9 @@
 
 ## 更新流程
 
-1. 在目前專案完成修改及 [驗證](verification.md)。
-2. 讀取既有 Site 的身份與存取設定，延用 manifest 的 project ID。
-3. 依 Sites skill 取得短期來源寫入憑證，以 source helper 開啟隔離 checkout。
+1. 讀取既有 Site 的身份與存取設定，延用 manifest 的 project ID。
+2. 依 Sites skill 取得短期來源寫入憑證，以 source helper 開啟隔離 checkout。
+3. 在目前專案完成修改及 [驗證](verification.md)。
 4. 將版本控制中的專案來源與已驗證的 `out/` 同步至該 checkout，核對來源與產物一致。
 5. 由 Sites source helper 提交、推送及封裝，保留其回傳 project_id、commit_sha 與 archive。
 6. 使用確認為 owner-only 的 private deploy operation 部署同一份封裝。
@@ -29,4 +29,4 @@
 
 ## 本次發布
 
-2026-11-16 版本包含深層表單、連動修正、雙語介面及 Schema 11。以本輪通過驗證的靜態輸出同步至同一個 owner-only Site，來源包含更新後的 19 份 docs 文件與完整 API 目錄。實際提交 SHA、發布版本及部署狀態由 Git／Sites 記錄與交付訊息核對。
+2026-11-17 版本包含稅額／應收／寄送與付款條件修正、採購草稿關聯、工資與明細、工時精度、預約及設定介面，使用 Schema 12。來源包含更新後的 19 份 docs 文件與完整 API 目錄。實際提交 SHA、發布版本及部署狀態由 Git／Sites 記錄與交付訊息核對。

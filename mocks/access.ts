@@ -239,6 +239,7 @@ export async function authorizeRequest(request: Request) {
       "disclosure",
       "estimateDisclaimer",
       "paymentDetails",
+      "showPaymentDetails",
       "partsMarkupAuto",
       "partsMarkupMode",
       "partsMarkupPercent",

@@ -1,8 +1,14 @@
 import { paymentEditHandlers } from "./payment-edit-handlers";
-import { paymentDetails, paymentFeePolicy } from "@/lib/payment-operations";
+import {
+  feePolicyTotal,
+  onlineProcessors,
+  paymentDetails,
+  validatePaymentProvider,
+  paymentFeePolicy,
+  validateTerminalProvider,
+} from "@/lib/payment-operations";
 import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
 import { recordInvoicePaymentChange } from "@/lib/invoice-status";
-import { onlinePaymentFee } from "@/lib/payments";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
@@ -46,6 +52,11 @@ export const paymentHandlers = [
     )
       return fail("Enter terminal details and a six-digit pairing code.");
     const db = getDatabase();
+    if (db.replica.preferences[`integration.${body.provider}`] !== true)
+      return fail(
+        "Connect this payment provider before pairing a terminal.",
+        409,
+      );
     const previous = db.replica.records.terminals.find(
       (row) =>
         row.provider === body.provider &&
@@ -171,19 +182,29 @@ export const paymentHandlers = [
       return fail((error as Error).message);
     }
     const feePolicy = paymentFeePolicy(db, body.method, terminal?.id);
-    const feeRate = terminal
-      ? Number(db.replica.preferences.posFeePercent || 0)
-      : 0;
-    const feeFixed = terminal
-      ? Number(db.replica.preferences.posFeeFixed || 0)
-      : 0;
-    const onlineFee =
-      body.method === "Online Payment"
-        ? onlinePaymentFee(db.replica.preferences, total)
-        : undefined;
-    const totalFee =
-      onlineFee?.processingFee ??
-      roundMoney((total * feeRate) / 100 + feeFixed);
+    if (terminal) {
+      try {
+        validateTerminalProvider(db, terminal.id);
+      } catch (error) {
+        return fail((error as Error).message, 409);
+      }
+    }
+    if (body.method === "Online Payment") {
+      if (!onlineProcessors.includes(feePolicy.provider))
+        return fail("Choose a connected processor.", 409);
+      if (received) {
+        try {
+          validatePaymentProvider(db, {
+            method: body.method,
+            feePolicy,
+            provider: feePolicy.provider,
+          });
+        } catch (error) {
+          return fail((error as Error).message, 409);
+        }
+      }
+    }
+    const totalFee = feePolicyTotal(feePolicy, total);
     const transactionId = `DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     if (received && body.method === "Account Credit" && customer)
       customer.credit = roundMoney((customer.credit || 0) - total);
@@ -216,26 +237,12 @@ export const paymentHandlers = [
         requestId: body.requestId,
         transactionId,
         terminalId: terminal?.id,
-        provider: terminal
-          ? String(terminal.provider)
-          : onlineFee
-            ? String(
-                db.replica.preferences.primaryProcessor || "Online Payment",
-              )
-            : "Manual",
+        provider: feePolicy.provider,
         chargedAmount: roundMoney(
-          row.amount +
-            (onlineFee
-              ? db.replica.preferences.onlineFeePaidByClient
-                ? processingFee
-                : 0
-              : processingFee),
+          row.amount + (feePolicy.paidByClient ? processingFee : 0),
         ),
         settledAmount: roundMoney(
-          row.amount -
-            (onlineFee && !db.replica.preferences.onlineFeePaidByClient
-              ? processingFee
-              : 0),
+          row.amount - (feePolicy.paidByClient ? 0 : processingFee),
         ),
         processingFee,
         refundedAmount: 0,

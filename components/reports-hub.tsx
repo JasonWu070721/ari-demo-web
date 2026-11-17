@@ -17,6 +17,7 @@ import { downloadExcel, downloadPdf, exportSources } from "@/lib/report-export";
 import type { DemoRecord } from "@/lib/replica";
 import type { DetailSelection } from "@/lib/types";
 import { hasAccess } from "@/lib/session";
+import { readDateFilter, type DateFilter } from "@/lib/workspace-navigation";
 import { useSession } from "./session-provider";
 import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
@@ -38,6 +39,7 @@ function ReportQuery() {
       initialReport={query.get("report") || "profit"}
       initialTab={query.get("tab") || "Summary"}
       initialEmployee={query.get("employee") || ""}
+      initialDateFilter={readDateFilter(query, "This Month")}
     />
   );
 }
@@ -45,10 +47,12 @@ function ReportContent({
   initialReport,
   initialTab,
   initialEmployee,
+  initialDateFilter,
 }: {
   initialReport: string;
   initialTab: string;
   initialEmployee: string;
+  initialDateFilter: DateFilter;
 }) {
   const { db, inspect, notify } = useWorkspace();
   const { session } = useSession();
@@ -58,9 +62,9 @@ function ReportContent({
         ? initialReport
         : "profit",
     ),
-    [interval, setInterval] = useState("This Month"),
-    [from, setFrom] = useState(""),
-    [to, setTo] = useState("");
+    [interval, setInterval] = useState(initialDateFilter.interval),
+    [from, setFrom] = useState(initialDateFilter.from),
+    [to, setTo] = useState(initialDateFilter.to);
   const [cash, setCash] = useState(false),
     [dateBasis, setDateBasis] = useState("Created Date"),
     [employeeId, setEmployeeId] = useState(initialEmployee),
@@ -309,6 +313,7 @@ function ReportContent({
                     {[
                       "Last 7 Days",
                       "Last 30 Days",
+                      "Last 90 Days",
                       "Last Week",
                       "Last Month",
                       "This Week",

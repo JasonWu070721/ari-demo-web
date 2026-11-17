@@ -11,6 +11,11 @@ export interface PackageLine {
   quantity: number;
   price: number;
   cost: number;
+  pricingMode?: "Hourly" | "Fixed";
+  hours?: number;
+  rate?: number;
+  fixedRate?: number;
+  unit?: string;
 }
 export function packageLine(
   db: Database,
@@ -39,6 +44,15 @@ export function packageLine(
     quantity: type === "Part" || fixed ? 1 : Number(service?.duration) || 1,
     price:
       Number(type === "Part" || fixed ? reference?.price : service?.rate) || 0,
+    ...(type === "Labor"
+      ? {
+          pricingMode: fixed ? ("Fixed" as const) : ("Hourly" as const),
+          hours: Number(service?.duration) || 1,
+          rate: Number(service?.rate ?? 0),
+          fixedRate: Number(service?.price ?? 0),
+          unit: fixed ? "次" : "小時",
+        }
+      : { unit: part?.unit }),
     cost:
       type === "Part"
         ? Number(reference?.cost) || 0
@@ -93,6 +107,20 @@ export function normalizePackage(
       throw new Error(
         "Enter valid package quantities, hours, prices and costs.",
       );
+    if (
+      row.pricingMode !== undefined &&
+      !["Hourly", "Fixed"].includes(row.pricingMode)
+    )
+      throw new Error("Choose a valid labor pricing mode.");
+    if (
+      [row.hours, row.rate, row.fixedRate].some(
+        (value) =>
+          value !== undefined && (!Number.isFinite(value) || value < 0),
+      )
+    )
+      throw new Error(
+        "Enter valid package quantities, hours, prices and costs.",
+      );
     const referenceId = String(row.referenceId || "");
     if (
       referenceId &&
@@ -112,6 +140,20 @@ export function normalizePackage(
       quantity: row.quantity,
       price: row.price,
       cost: row.cost,
+      unit: String(row.unit || ""),
+      ...(row.type === "Labor"
+        ? {
+            pricingMode: row.pricingMode || "Hourly",
+            hours:
+              row.pricingMode === "Fixed" ? (row.hours ?? 1) : row.quantity,
+            rate:
+              row.pricingMode === "Fixed" ? (row.rate ?? row.price) : row.price,
+            fixedRate:
+              row.pricingMode === "Fixed"
+                ? row.quantity * row.price
+                : (row.fixedRate ?? row.quantity * row.price),
+          }
+        : {}),
     };
   });
   if (new Set(items.map((row) => row.id)).size !== items.length)
@@ -122,7 +164,7 @@ export function normalizePackage(
   const price =
     priceMode === "Calculated"
       ? packageSubtotal(items)
-      : Number(body.price ?? current?.price);
+      : Number(body.price ?? current?.price ?? packageSubtotal(items));
   if (
     !["Calculated", "Fixed"].includes(priceMode) ||
     !Number.isFinite(price) ||

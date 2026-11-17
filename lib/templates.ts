@@ -216,6 +216,7 @@ export const templatePlaceholders: PlaceholderDefinition[] = [
     ChargedAmount: "Charged amount",
     RefundedAmount: "Refunded amount",
     Fee: "Processing fee",
+    FeeLabel: "Fee label",
     Notes: "Notes",
   }),
   ...fields("Receipt allocation", "allocation.", {
@@ -279,6 +280,7 @@ export const templatePlaceholders: PlaceholderDefinition[] = [
     Price: "Unit price",
     Cost: "Unit cost",
     Total: "Line total",
+    Taxable: "Taxable",
   }),
   ...fields("Labor per line", "labor.", {
     Name: "Name",
@@ -286,6 +288,10 @@ export const templatePlaceholders: PlaceholderDefinition[] = [
     Quantity: "Quantity",
     Hours: "Hours",
     Rate: "Rate per hour",
+    Unit: "Unit",
+    PricingMode: "Pricing mode",
+    FixedRate: "Fixed rate",
+    Taxable: "Taxable",
     Price: "Price",
     Total: "Line total",
   }),
@@ -399,11 +405,11 @@ export function defaultDocumentHtml(type = "Invoice", style = "Default") {
     heading +
     '</h2><p data-print-option="showInvoiceNumber">單據編號 ${selectedItem.Number}</p><p>採購編號 ${selectedItem.PONumber}</p><p>日期 ${date(selectedItem.Date)} <span data-print-option="showDueDate"> · 到期日 ${date(selectedItem.DueDate)}</span></p><p data-print-option="showOrderedDate">開單日期 ${date(selectedItem.OrderDate)}</p><p data-print-option="showScheduledDate">預定日期 ${date(selectedItem.ScheduledDate)}</p><p data-print-option="showTechnician">負責技師 ${selectedItem.TechName}</p>';
   if (type === "Payment Receipt")
-    return `<div class="document-layout">${header}<h2>付款收據</h2><p>收據編號 \${receipt.Number}</p><p>交易編號 \${receipt.TransactionId}</p><p>付款日期 \${date(selectedItem.Date)} · 狀態 \${selectedItem.Status}</p><h3>客戶資料</h3><p>\${client.Name} · \${client.Phone}</p><p>\${client.BillingAddress}</p><table><thead><tr><th>帳單</th><th>車牌</th><th>付款方式</th><th>狀態</th><th>付款金額</th><th>目前實收</th></tr></thead><tbody><tr class="receiptClass"><td>\${allocation.Invoice}</td><td>\${allocation.Vehicle}</td><td>\${allocation.Method}</td><td>\${allocation.Status}</td><td>\${currency(allocation.Amount)}</td><td>\${currency(allocation.NetAmount)}</td></tr></tbody></table><h3>付款金額 \${currency(receipt.Amount)}</h3><p>實際支付（含費用） \${currency(receipt.ChargedAmount)}</p><p>目前實收 \${currency(receipt.NetAmount)} · 已退款 \${currency(receipt.RefundedAmount)}</p><p>幣別 \${receipt.Currency}</p><p>\${receipt.Notes}</p></div>`;
+    return `<div class="document-layout">${header}<h2>付款收據</h2><p>收據編號 \${receipt.Number}</p><p>交易編號 \${receipt.TransactionId}</p><p>付款日期 \${date(selectedItem.Date)} · 狀態 \${selectedItem.Status}</p><h3>客戶資料</h3><p>\${client.Name} · \${client.Phone}</p><p>\${client.BillingAddress}</p><table><thead><tr><th>帳單</th><th>車牌</th><th>付款方式</th><th>狀態</th><th>付款金額</th><th>目前實收</th></tr></thead><tbody><tr class="receiptClass"><td>\${allocation.Invoice}</td><td>\${allocation.Vehicle}</td><td>\${allocation.Method}</td><td>\${allocation.Status}</td><td>\${currency(allocation.Amount)}</td><td>\${currency(allocation.NetAmount)}</td></tr></tbody></table><h3>付款金額 \${currency(receipt.Amount)}</h3><p>實際支付（含費用） \${currency(receipt.ChargedAmount)}</p><p>\${receipt.FeeLabel} \${currency(receipt.Fee)}</p><p>目前實收 \${currency(receipt.NetAmount)} · 已退款 \${currency(receipt.RefundedAmount)}</p><p>幣別 \${receipt.Currency}</p><p>\${receipt.Notes}</p></div>`;
   const parts =
-    '<h3 data-print-option="showGroupNames">零件明細</h3><table><thead><tr><th data-print-option="showItemNumbers">料號</th><th>品項</th><th>數量</th><th data-print-option="showPartsPrice">單價</th><th>金額</th></tr></thead><tbody><tr class="partsClass"><td data-print-option="showItemNumbers">${part.ItemNumber}</td><td>${part.Name}</td><td>${part.Quantity} <span data-print-option="showUnits">${part.Unit}</span></td><td data-print-option="showPartsPrice">${currency(part.Price)}</td><td>${currency(part.Total)}</td></tr></tbody></table>';
+    '<h3 data-print-option="showGroupNames">零件明細</h3><table><thead><tr><th data-print-option="showItemNumbers">料號</th><th>品項</th><th>數量</th><th data-print-option="showPartsPrice">單價</th><th>金額</th></tr></thead><tbody><tr class="partsClass"><td data-print-option="showItemNumbers">${part.ItemNumber}</td><td>${part.Name}<p>${part.Description == part.Name ? "" : part.Description}</p></td><td>${part.Quantity} <span data-print-option="showUnits">${part.Unit}</span></td><td data-print-option="showPartsPrice">${currency(part.Price)}</td><td>${currency(part.Total)}</td></tr></tbody></table>';
   const labor =
-    '<h3 data-print-option="showGroupNames">工資明細</h3><table><thead><tr><th>服務項目</th><th data-print-option="showLaborHours">工時</th><th data-print-option="showLaborRates">費率</th><th>金額</th></tr></thead><tbody><tr class="laborClass"><td>${labor.Name}</td><td data-print-option="showLaborHours">${labor.Hours}</td><td data-print-option="showLaborRates">${currency(labor.Rate)}</td><td>${currency(labor.Total)}</td></tr></tbody></table>';
+    '<h3 data-print-option="showGroupNames">工資明細</h3><table><thead><tr><th>服務項目</th><th data-print-option="showLaborHours">工時</th><th data-print-option="showLaborRates">費率</th><th>金額</th></tr></thead><tbody><tr class="laborClass"><td>${labor.Name}<p>${labor.Description == labor.Name ? "" : labor.Description}</p></td><td data-print-option="showLaborHours">${labor.Hours}</td><td data-print-option="showLaborRates">${currency(labor.Rate)}</td><td>${currency(labor.Total)}</td></tr></tbody></table>';
   const totals =
     '<table class="totals"><tbody><tr><td>小計</td><td>${currency(selectedItem.Subtotal)}</td></tr><tr><td>折扣</td><td>−${currency(selectedItem.Discount)}</td></tr><tr data-print-option="showTax"><td>稅額</td><td>${currency(selectedItem.Tax)}</td></tr><tr><td>其他費用</td><td>${currency(selectedItem.Other)}</td></tr><tr class="grand-total"><th>合計</th><th>${currency(selectedItem.Total)}</th></tr><tr><td>已收款</td><td>${currency(selectedItem.PaidAmount)}</td></tr><tr><td>未結餘額</td><td>${currency(selectedItem.BalanceDue)}</td></tr></tbody></table>';
   const closing =

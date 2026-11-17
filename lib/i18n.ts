@@ -2,6 +2,10 @@ import { replicationCoreZhTW } from "./translations/replication-core-zh-TW";
 import { replicationFormsZhTW } from "./translations/replication-forms-zh-TW";
 import { replicationOperationsZhTW } from "./translations/replication-operations-zh-TW";
 import { replicationReportsZhTW } from "./translations/replication-reports-zh-TW";
+import { replicationIntegrityZhTW } from "./translations/replication-integrity-zh-TW";
+import { replicationInterfaceZhTW } from "./translations/replication-interface-zh-TW";
+import { replicationTransactionsZhTW } from "./translations/replication-transactions-zh-TW";
+import { replicationLinesZhTW } from "./translations/replication-lines-zh-TW";
 import { documentsZhTW } from "./translations/documents-zh-TW";
 import { connectionsZhTW } from "./translations/connections-zh-TW";
 import { fulfillmentZhTW } from "./translations/fulfillment-zh-TW";
@@ -29,6 +33,10 @@ export function translate(
   const template =
     locale === "zh-TW"
       ? (replicationCoreZhTW[message] ??
+        replicationIntegrityZhTW[message] ??
+        replicationInterfaceZhTW[message] ??
+        replicationTransactionsZhTW[message] ??
+        replicationLinesZhTW[message] ??
         replicationFormsZhTW[message] ??
         replicationOperationsZhTW[message] ??
         replicationReportsZhTW[message] ??

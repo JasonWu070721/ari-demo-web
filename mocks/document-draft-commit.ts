@@ -1,3 +1,7 @@
+import {
+  bindDraftPurchases,
+  validateDraftPurchases,
+} from "@/lib/document-procurement";
 import { HttpResponse } from "msw";
 import {
   draftRows,
@@ -50,13 +54,25 @@ export function documentDraftCommit(
         { status: 409 },
       ),
     };
+  try {
+    validateDraftPurchases(db, draft);
+  } catch (error) {
+    return {
+      response: HttpResponse.json(
+        { message: (error as Error).message },
+        { status: 409 },
+      ),
+    };
+  }
   return { draft };
 }
 export function finishDocumentDraft(
+  db: Database,
   draft: DocumentDraft | undefined,
   record: WorkOrder | Invoice,
 ) {
   if (!draft) return;
+  bindDraftPurchases(db, draft, record);
   draft.status = "Saved";
   draft.savedRecordId = record.id;
   draft.version += 1;

@@ -24,7 +24,7 @@
 
 表單保存客戶、車輛、維修主旨、技師、優先度、標籤、進出廠里程、簽名、備註、到期日、模板、檢查連結及自訂揭露回答。工料可採詳細、精簡或分類顯示。
 
-每筆工料可編輯類型、說明、數量、售價、成本及拒絕狀態。可從庫存零件、工資服務或套裝加入。客戶／店家預設決定新工料的工資、加價與適用稅額，正式文件保存結果。
+每筆工料分別保存名稱與說明，可編輯數量、單位、售價、成本及拒絕狀態。工資列另提供 Hourly／Fixed、工時、時薪、固定價、Taxable 及 Save to Inventory。可從庫存零件、工資服務或套裝加入。客戶／店家預設決定新工料的工資、加價與適用稅額，正式文件保存結果。
 
 被拒絕的項目會保留供追溯，小計、折扣與費用計算使用有效工料。API 驗證客戶／車輛關係、有效數值、工料、稅率、必要簽名及揭露回答。已收款文件調整總額時，總額須大於或等於已收款。
 
@@ -106,6 +106,18 @@ Estimate 可先保存，也可從既有報價編輯器按 Save & Convert to invo
 
 Order Parts 使用供應商搜尋、購物車、Review 及 Create PO，建立 mock 採購後將明細帶回文件草稿。callback 等待草稿保存成功才關閉，重試沿用已完成的採購結果。
 
+尚未保存的工單、發票與報價先取得持久化 draftId，採購單保存 sourceDraftId 與來源類型。正式儲存文件時，在同一個 MSW 寫入流程回填 documentId，工單同時回填 workOrderId。提交與採購重試沿用原結果。另一份草稿另存時使用各自的採購關聯，已有正式文件的採購會檢查關聯一致性。
+
 Column Settings 可依使用者保存工料欄位顯示，包含 Unit、Taxable 與逐列稅率。模板指定使用文件 `expectedVersion`，成功會增加版本並更新時間，其他已開啟的舊編輯器會進入既有衝突恢復流程。
 
 新介面入口為 [document-catalog-dialog.tsx](../../components/document-catalog-dialog.tsx)、[document-column-settings.tsx](../../components/document-column-settings.tsx) 及 [document-editor.tsx](../../components/document-editor.tsx)。
+
+## 稅額、明細與寄送版本
+
+`taxable` 表達應稅選擇，`taxRateSource` 表達 Document／Custom。文件稅率從 5 改成 0 再改回 5，Document 應稅列跟著恢復。手動免稅列保留免稅，自訂稅率用 customTaxRate 保存，取消再勾回 Taxable 可恢復該自訂率。舊資料的明確 taxRate 0 依原免稅結果處理。
+
+工資在 Hourly 與 Fixed 切換時保存兩種價格欄位，生效的 quantity／price 決定金額。0 元服務與套裝內免費工資保留明確的零值。服務參照、名稱、說明、單位與計價資料會經過目錄選取、跨頁草稿、採購帶回及正式 API 保存。
+
+預設文件與自訂佔位符讀取工料自己的 description／unit 快照，舊資料回退至名稱及目錄單位。報表明細也使用相同說明。相關規則位於 [document-lines.ts](../../lib/document-lines.ts) 與 [editor-helpers.ts](../../mocks/editor-helpers.ts)。
+
+寄送使用 expectedVersion 與 requestId。成功後提升文件版本，保存 updatedAt、sentAt、文件版本、文件與郵件渲染快照。報價 Draft 進入 Sent，寄送前已開啟的舊編輯器會收到 409。相同 requestId 重試取得原寄送結果。模板驗證與渲染完成後才保存變更，失敗時保留原狀態。流程位於 [document-send.ts](../../mocks/document-send.ts)。

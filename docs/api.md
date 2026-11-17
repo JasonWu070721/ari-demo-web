@@ -136,13 +136,14 @@
 | 操作 | Payload 與結果 |
 | --- | --- |
 | `PATCH /templates/assignment/:kind/:id` | `{ templateId, expectedVersion, requestId? }`，提升文件版本，回傳文件，過期 409 |
+| `POST /invoices/:id/send` | `{ expectedVersion, requestId, emailTemplateId? }`，回傳 sent／version／sentAt／replayed，報價可轉 Sent，過期 409，相同 requestId 去重 |
 | `POST /document-catalog/:resource` | parts／services 欄位與 requestId，Inventory.Create，建立後回傳目錄項目，重送回傳原項目 |
 | `GET /crm-assists/:resource/samples?tool=...` | customers／vehicles 的繁中候選假資料 |
 | `POST /crm-assists/:resource/lookup` | `{ tool, sampleId?, input?, imageName?, values? }`，回傳待確認的 values／details |
 | `GET /inventory/services/catalog` | 預設服務與匯入識別 |
 | `POST /inventory/services/import` | `{ ids, requestId }`，多選匯入，需 Inventory.Create |
 | `POST /inventory/packages`、`PATCH /inventory/packages/:id` | name、items[]、priceMode、price，編輯加 expectedVersion，詳見 handler |
-| `PATCH /payments/:id` | `{ amount, method, createdAt, notes, checkNumber?, cardLast4?, cardBrand?, terminalId?, expectedVersion, requestId }`，原子更正帳單與收據 |
+| `PATCH /payments/:id` | `{ amount, method, createdAt, notes, checkNumber?, cardLast4?, cardBrand?, terminalId?, processor?, expectedVersion, requestId }`，原子更正帳單與收據，Pending 可明確改綁已連線 processor |
 | `POST /payments/:id/actions` | `{ action, expectedVersion, requestId, outcome? }`，action 為 check-status／process-online／quickbooks／sms |
 | `POST /integrations/QuickBooks/sync` | `{ resource: 'customers'／'payments', ids: [...] }`，該模組 Edit，回傳 records／resource／ids |
 | `POST /reminders`、`PATCH /reminders/:id` | canonical 提醒欄位，可帶 workOrderId，編輯加 expectedVersion |
@@ -150,3 +151,12 @@
 | `DELETE /trash` | 清空目前有效回收桶，Settings.Edit，回傳 deleted |
 
 CarMD `/carmd/report` 回傳車輛、VIN、里程、單位與 section 識別。ProDemand 目錄與轉入會驗證示範連線。`POST /import` 在任何建檔前拒絕第 501 筆資料。
+
+
+文件 items 支援 description、unit、serviceId、pricingMode、hours、rate、fixedRate、taxable、taxRateSource 與 customTaxRate。正式文件使用有效 quantity／price 計算。taxRateSource 為 Document／Custom，稅率範圍 0～100。
+
+供應商採購的 prepare／下單請求可帶 draftId。伺服端檢查草稿擁有者及客戶／車輛，下單保存 sourceDraftId。`POST /editor/workOrders`、`POST /editor/invoices` 及文件 PATCH 成功時，同步回填相符採購的 documentId／workOrderId。相同採購 requestId 與同一草稿正式提交均可重試。
+
+`POST /pos/pair` 要求對應 Square／360Payments 已連線。單筆及批次付款、付款編輯、Pending 確認與 process-online 皆檢查適用的服務商／終端機前置條件。POS 設定可傳 posFeePaidByClient、posFeeLabel、posFeeType（Percent／Fixed）及 posFeeValue，百分比最大 100。
+
+檢查 appearance 新增 textColor／bannerColor（六碼 hex）、logoSize（30～220）及 companyFontSize（14～48）。偏好欄位對應 inspectionTextColor／inspectionBannerColor／inspectionLogoSize／inspectionCompanyFontSize。Profile 的 showPaymentDetails 為布林開關。

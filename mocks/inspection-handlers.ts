@@ -37,9 +37,26 @@ function template(body: Record<string, unknown>, current?: DemoRecord) {
         (!Number.isFinite(Number(fields.fontSize)) ||
           Number(fields.fontSize) < 10 ||
           Number(fields.fontSize) > 24)) ||
-      [fields.headerColor, fields.checklistColor].some(
+      [
+        fields.headerColor,
+        fields.checklistColor,
+        fields.textColor,
+        fields.bannerColor,
+      ].some(
         (color) =>
           color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(color)),
+      ) ||
+      (
+        [
+          ["logoSize", 30, 220],
+          ["companyFontSize", 14, 48],
+        ] as const
+      ).some(
+        ([key, min, max]) =>
+          fields[key] !== undefined &&
+          (!Number.isFinite(Number(fields[key])) ||
+            Number(fields[key]) < min ||
+            Number(fields[key]) > max),
       )
     )
       throw new Error("Choose valid inspection font, size and colors.");

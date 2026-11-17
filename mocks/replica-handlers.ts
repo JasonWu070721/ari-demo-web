@@ -1,7 +1,9 @@
+import { readDocumentItems } from "./editor-helpers";
 import { normalizeReminder } from "@/lib/service-reminders";
 import { reconcileServiceNotifications } from "@/lib/notifications";
 import { validEmailAddresses } from "@/lib/email-addresses";
 import { canReceivePayment } from "@/lib/payments";
+import { validatePaymentProvider } from "@/lib/payment-operations";
 import { documentSettings } from "@/lib/document-settings";
 import { discountAmount, type DiscountRule } from "@/lib/document-pricing";
 import {
@@ -71,6 +73,14 @@ import { getDatabase, saveDatabase } from "./database";
 import { inspectionResults, legacyInspectionNames } from "@/lib/inspections";
 import { asTemplate, textToHtml } from "@/lib/templates";
 import { renderTemplate } from "@/lib/template-renderer";
+import { prepareDocumentSend } from "./document-send";
+import {
+  documentLineTax,
+  normalizeDocumentLine,
+  serviceDocumentLine,
+} from "@/lib/document-lines";
+import { defaultLaborPrice } from "@/lib/business-rules";
+import { workflow } from "@/lib/workflow";
 import { preferencePanels } from "@/lib/settings";
 
 import { snapshotTaxBreakdown } from "@/lib/tax-breakdown";
@@ -247,44 +257,8 @@ function isCore(value: string): value is CoreKey {
   return coreKeys.includes(value as CoreKey);
 }
 
-function readItems(value: unknown): LineItem[] {
-  if (!Array.isArray(value) || !value.length)
-    throw new Error("Add at least one valid line item.");
-  return value.map((item) => {
-    if (
-      !item ||
-      !cleanText(item.name) ||
-      !["Labor", "Part"].includes(item.type) ||
-      !Number.isFinite(item.quantity) ||
-      item.quantity <= 0 ||
-      !Number.isFinite(item.price) ||
-      item.price < 0
-    )
-      throw new Error("Add at least one valid line item.");
-    return {
-      id: cleanText(item.id) || newId("item"),
-      name: cleanText(item.name),
-      type: item.type,
-      quantity: item.quantity,
-      price: item.price,
-      partId: cleanText(item.partId),
-      cost: Math.max(0, Number(item.cost) || 0),
-      declined: item.declined === true,
-      unit: cleanText(item.unit),
-      packageId: cleanText(item.packageId),
-      packageInstanceId: cleanText(item.packageInstanceId),
-      packageName: cleanText(item.packageName),
-      ...(Number.isFinite(item.packagePrice) && item.packagePrice >= 0
-        ? { packagePrice: item.packagePrice }
-        : {}),
-      ...(typeof item.taxRate === "number" &&
-      Number.isFinite(item.taxRate) &&
-      item.taxRate >= 0 &&
-      item.taxRate <= 100
-        ? { taxRate: item.taxRate }
-        : {}),
-    };
-  });
+function readItems(value: unknown, documentTaxRate: number): LineItem[] {
+  return readDocumentItems(value, documentTaxRate);
 }
 
 export function documentBody(
@@ -319,10 +293,26 @@ export function documentBody(
   const dueAt = body.dueAt ?? current?.dueAt;
   if (!title || !validDate(dueAt))
     throw new Error("A title and valid due date are required.");
-  const items = readItems(body.items ?? current?.items);
-  if (!current && db.replica.preferences.useIndividualTaxRates === true)
-    for (const item of items)
-      item.taxRate ??= defaultItemTax(db, item.type, customerId);
+  const items = readItems(
+    body.items ?? current?.items,
+    Number(body.taxRate ?? current?.taxRate ?? 0),
+  );
+  if (!current && db.replica.preferences.useIndividualTaxRates === true) {
+    const rawItems = (body.items as LineItem[] | undefined) || [];
+    for (const [index, item] of items.entries()) {
+      if (
+        rawItems[index]?.taxRate === undefined &&
+        rawItems[index]?.taxRateSource === undefined
+      ) {
+        item.taxRate =
+          item.taxable === false
+            ? 0
+            : defaultItemTax(db, item.type, customerId);
+        item.taxRateSource = "Custom";
+        item.customTaxRate = item.taxRate;
+      }
+    }
+  }
   for (const item of items)
     if (item.partId && !db.parts.some((part) => part.id === item.partId))
       throw new Error("The linked record is unavailable.");
@@ -532,6 +522,15 @@ export const replicaHandlers = [
     const customer = db.customers.find((c) => c.id === invoice.customerId);
     if (!canReceivePayment(invoice))
       return failure("This invoice status does not allow new payments.");
+    try {
+      validatePaymentProvider(db, payment);
+    } catch (error) {
+      return failure(
+        error instanceof Error
+          ? error.message
+          : "Connect the payment processor before receiving payment.",
+      );
+    }
     if (
       payment.method === "Account Credit" &&
       (!customer || (customer.credit ?? 0) < payment.amount)
@@ -566,6 +565,8 @@ export const replicaHandlers = [
         return failure(
           "Payment must be greater than zero and cannot exceed the balance due.",
         );
+      if (!canReceivePayment(invoice))
+        return failure("This invoice status does not allow new payments.");
       const existing = db.payments.find(
         (p) =>
           p.invoiceId === invoice.id &&
@@ -589,59 +590,36 @@ export const replicaHandlers = [
     },
   ),
   http.post(`${base}/invoices/:id/send`, async ({ params, request }) => {
-    const db = getDatabase();
-    const invoice = db.invoices.find((i) => i.id === params.id);
-    if (!invoice) return failure("Invoice not found.", 404);
-    if (invoice.signatureRequired && !invoice.signature)
-      return failure("A customer signature is required.");
-    if (
-      invoice.disclosureAnswers?.some(
-        (field) =>
-          field.required &&
-          (field.type === "Checkbox"
-            ? field.value !== true
-            : !String(field.value).trim()),
-      )
-    )
-      return failure("Complete the required disclosure fields.");
-    if (invoice.kind === "Estimate" && invoice.status === "Draft")
-      invoice.status = "Sent";
-    const body = (await request.json().catch(() => ({}))) as {
-      emailTemplateId?: string;
-    };
-    const email = db.replica.records.templates.find(
-      (row) =>
-        row.channel === "Email" &&
-        row.type === invoice.kind &&
-        (!body.emailTemplateId || row.id === body.emailTemplateId),
+    const body = await request.json().catch(() => ({}));
+    const result = await prepareDocumentSend(
+      getDatabase(),
+      String(params.id),
+      body,
+      renderTemplate,
     );
-    if (body.emailTemplateId && !email)
-      return failure("Choose a valid email template.");
-    invoice.renderedSnapshot = await renderTemplate(db, {
-      kind: "Invoice",
-      id: invoice.id,
-    });
-    invoice.emailSnapshot = await renderTemplate(db, {
-      kind: "Invoice",
-      id: invoice.id,
-      templateId: email?.id || "",
-      channel: "Email",
-    });
-    invoice.sentAt = new Date().toISOString();
-    if (db.replica.preferences.reviewRequests) {
-      (invoice as unknown as Record<string, unknown>).reviewRequestedAt =
-        invoice.sentAt;
-      enqueueReviewInvitation(db, {
-        id: invoice.id,
-        kind: invoice.kind,
-        channel: "Email",
-        requestId: `automatic:${invoice.kind}:${invoice.id}`,
-        origin: new URL(request.url).origin,
-      });
+    if (!result.ok) return result.response;
+    const { database: db, invoice } = result;
+    if (!result.replayed) {
+      if (db.replica.preferences.reviewRequests) {
+        (invoice as unknown as Record<string, unknown>).reviewRequestedAt =
+          invoice.sentAt;
+        enqueueReviewInvitation(db, {
+          id: invoice.id,
+          kind: invoice.kind,
+          channel: "Email",
+          requestId: `automatic:${invoice.kind}:${invoice.id}`,
+          origin: new URL(request.url).origin,
+        });
+      }
+      recordLog(db, "Mock message sent", invoice.kind);
+      saveDatabase(db);
     }
-    recordLog(db, "Mock message sent", invoice.kind);
-    saveDatabase(db);
-    return HttpResponse.json({ sent: true });
+    return HttpResponse.json({
+      sent: true,
+      version: invoice.version,
+      sentAt: invoice.sentAt,
+      replayed: result.replayed,
+    });
   }),
   http.get(`${base}/records/:resource`, async ({ params }) => {
     const resource = String(params.resource);
@@ -1282,7 +1260,7 @@ export const replicaHandlers = [
             )!;
             coupon.used = Number(coupon.used || 0) + 1;
           }
-          finishDocumentDraft(commit.draft, record);
+          finishDocumentDraft(db, commit.draft, record);
           recordLog(db, "Created", "Job Cards");
           saveDatabase(db);
           return HttpResponse.json(record, { status: 201 });
@@ -1301,7 +1279,7 @@ export const replicaHandlers = [
           )!;
           coupon.used = Number(coupon.used || 0) + 1;
         }
-        finishDocumentDraft(commit.draft, invoice);
+        finishDocumentDraft(db, commit.draft, invoice);
         recordLog(db, "Created", kind);
         saveDatabase(db);
         return HttpResponse.json(invoice, { status: 201 });
@@ -1474,7 +1452,7 @@ export const replicaHandlers = [
             (current as WorkOrder)[key] = String(body[key]);
         }
         (current as WorkOrder | Invoice).updatedAt = new Date().toISOString();
-        finishDocumentDraft(commit.draft, current as WorkOrder | Invoice);
+        finishDocumentDraft(db, commit.draft, current as WorkOrder | Invoice);
       } else {
         const fields = coreFields[resource as keyof typeof coreFields];
         const data = readFields(
@@ -1679,6 +1657,35 @@ export const replicaHandlers = [
     )
       return failure("Enter a valid non-negative number.");
     if (body.posFeePercent !== undefined && Number(body.posFeePercent) > 100)
+      return failure("Enter a percentage between 0 and 100.");
+    if (
+      body.posFeePaidByClient !== undefined &&
+      typeof body.posFeePaidByClient !== "boolean"
+    )
+      return failure("Choose valid options.");
+    if (
+      body.posFeeLabel !== undefined &&
+      (typeof body.posFeeLabel !== "string" ||
+        !body.posFeeLabel.trim() ||
+        body.posFeeLabel.length > 80)
+    )
+      return failure("Enter a fee label of up to 80 characters.");
+    if (
+      body.posFeeType !== undefined &&
+      !["Fixed", "Percent"].includes(String(body.posFeeType))
+    )
+      return failure("Choose a valid fee type.");
+    if (
+      body.posFeeValue !== undefined &&
+      (typeof body.posFeeValue !== "number" ||
+        !Number.isFinite(body.posFeeValue) ||
+        body.posFeeValue < 0)
+    )
+      return failure("Enter a valid non-negative number.");
+    if (
+      (body.posFeeType ?? db.replica.preferences.posFeeType) === "Percent" &&
+      Number(body.posFeeValue ?? db.replica.preferences.posFeeValue ?? 0) > 100
+    )
       return failure("Enter a percentage between 0 and 100.");
     if (body.taxRate !== undefined && Number(body.taxRate) > 100)
       return failure("Enter a tax rate between 0 and 100.");
@@ -2076,18 +2083,17 @@ export const replicaHandlers = [
       vehicleId,
       title: services.map((s) => s.name).join("、"),
       notes: "由工時指南建立。",
-      status: "Scheduled",
+      status:
+        workflow(db).columns.find((column) => column.id === "created")
+          ?.status || "Scheduled",
       technician: "",
       priority: "Normal",
       createdAt: localDate(),
       dueAt: localDate(),
-      items: services.map((s) => ({
-        id: newId("item"),
-        name: String(s.name),
-        type: "Labor",
-        quantity: 1,
-        price: Number(s.price) || Number(s.duration) * Number(s.rate),
-      })),
+      taxRate: Number(db.replica.preferences.taxRate || 0),
+      items: services.map((service) =>
+        serviceDocumentLine(db, service, vehicle.customerId, newId("item")),
+      ),
     };
     db.workOrders.unshift(record);
     recordLog(db, "Created", "Job Cards");
@@ -2106,6 +2112,25 @@ export const replicaHandlers = [
         (i) => i.appointmentId === appointment.id && i.kind === kind,
       );
       if (existing) return HttpResponse.json(existing);
+      const taxRate = Number(db.replica.preferences.taxRate || 0);
+      const items = [
+        normalizeDocumentLine(
+          {
+            id: newId("item"),
+            name: appointment.service,
+            description: appointment.notes || "",
+            type: "Labor",
+            quantity: 1,
+            price: defaultLaborPrice(db, appointment.customerId),
+            pricingMode:
+              db.replica.preferences.laborRateFixed === true
+                ? "Fixed"
+                : "Hourly",
+            ...documentLineTax(db, "Labor", appointment.customerId),
+          },
+          taxRate,
+        ),
+      ];
       const invoice: Invoice = {
         id: newId("invoice"),
         number: nextDocumentNumber(db, kind),
@@ -2115,19 +2140,13 @@ export const replicaHandlers = [
         appointmentId: appointment.id,
         title: appointment.service,
         status: kind === "Estimate" ? "Draft" : "Unpaid",
-        total: db.settings.laborRate,
+        taxRate,
+        total: orderTotal(items, { taxRate }),
+        taxBreakdown: snapshotTaxBreakdown(db, items, { taxRate }),
         paid: 0,
         createdAt: localDate(),
         dueAt: shiftDate(localDate(), 7),
-        items: [
-          {
-            id: newId("item"),
-            name: appointment.service,
-            type: "Labor",
-            quantity: 1,
-            price: db.settings.laborRate,
-          },
-        ],
+        items,
       };
       db.invoices.unshift(invoice);
       recordLog(db, "Created", kind);

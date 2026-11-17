@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import { RecordAssistants } from "./record-assistants";
 import { hasAccess } from "@/lib/session";
-import { canReceivePayment } from "@/lib/payments";
+import { canReceivePayment, invoiceBalanceDue } from "@/lib/payments";
 import { useSession } from "./session-provider";
 import { PaymentReceiptButton } from "./payment-receipt";
 import { DocumentMetadata } from "./document-metadata";
@@ -135,9 +135,13 @@ function ServiceItems({
                 <td>
                   <div className="stacked-cell">
                     <strong lang="zh-Hant">{item.name}</strong>
+                    {item.description && item.description !== item.name && (
+                      <span lang="zh-Hant">{item.description}</span>
+                    )}
                     <small>
-                      {t(item.type)} · {money(item.price)} {t("each")}
-                      {item.declined ? ` · ${t("Declined")}` : ""}
+                      {t(item.type)} · {money(item.price)}{" "}
+                      {item.unit ? ` / ${item.unit}` : t("each")}
+                      {item.declined ? ` · ${t("Declined by customer")}` : ""}
                     </small>
                   </div>
                 </td>
@@ -261,7 +265,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
         <p className="detail-meta">
           {t("Opened")} {dateLabel(order.createdAt)}
           <span>·</span>
-          {t("Due")} {dateLabel(order.dueAt)}
+          {t("Due date")} {dateLabel(order.dueAt)}
         </p>
         <DocumentMetadata document={order} />
         <RelatedCustomerVehicle
@@ -392,7 +396,8 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
   const { dateLabel, t } = useI18n();
   const { db } = useWorkspace();
   const action = useAction();
-  const balance = invoice.total - invoice.paid;
+  const balance =
+    invoice.kind === "Estimate" ? invoice.total : invoiceBalanceDue(invoice);
   const payments = db.payments.filter((p) => p.invoiceId === invoice.id);
   async function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -435,7 +440,7 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
         <p className="detail-meta">
           {t("Issued")} {dateLabel(invoice.invoiceDate || invoice.createdAt)}
           <span>·</span>
-          {t("Due")} {dateLabel(invoice.dueAt)}
+          {t("Due date")} {dateLabel(invoice.dueAt)}
         </p>
         <DocumentMetadata document={invoice} />
         <RelatedCustomerVehicle
@@ -596,7 +601,10 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
             action.run(
               `/invoices/${invoice.id}/send`,
               "POST",
-              undefined,
+              {
+                expectedVersion: invoice.version || 1,
+                requestId: crypto.randomUUID(),
+              },
               "Mock message sent",
             )
           }
@@ -709,7 +717,7 @@ function CustomerDocuments({ customerId }: { customerId: string }) {
     (sum, invoice) => ({
       total: sum.total + invoice.total,
       paid: sum.paid + invoice.paid,
-      balance: sum.balance + Math.max(0, invoice.total - invoice.paid),
+      balance: sum.balance + invoiceBalanceDue(invoice),
       profit: sum.profit + profit(invoice),
     }),
     { total: 0, paid: 0, balance: 0, profit: 0 },
@@ -764,7 +772,7 @@ function CustomerDocuments({ customerId }: { customerId: string }) {
                   <td className="number-cell">{money(invoice.total)}</td>
                   <td className="number-cell">{money(invoice.paid)}</td>
                   <td className="number-cell">
-                    {money(Math.max(0, invoice.total - invoice.paid))}
+                    {money(invoiceBalanceDue(invoice))}
                   </td>
                   <td className="number-cell">{money(profit(invoice))}</td>
                   <td>

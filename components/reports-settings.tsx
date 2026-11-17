@@ -254,8 +254,13 @@ export function Settings({ embedded = false }: { embedded?: boolean }) {
                 <input
                   name="email"
                   type="email"
+                  multiple
+                  aria-describedby="shop-email-help"
                   defaultValue={db.settings.email}
                 />
+                <small id="shop-email-help">
+                  {t("Separate multiple email addresses with commas.")}
+                </small>
               </Field>
               <Field label={t("Phone")}>
                 <input

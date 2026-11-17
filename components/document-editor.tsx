@@ -1,4 +1,13 @@
 "use client";
+import {
+  changeDocumentTax,
+  changeLaborPricing,
+  changeLineTax,
+  documentLineTax,
+  normalizeDocumentLine,
+  serviceDocumentLine,
+} from "@/lib/document-lines";
+import styles from "./operations.module.css";
 import { DocumentRecovery } from "./document-recovery";
 import { DocumentCatalogDialog } from "./document-catalog-dialog";
 import {
@@ -27,7 +36,6 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import {
   defaultLaborPrice,
-  laborServicePricing,
   defaultItemTax,
   documentDueDate,
   markedPartPrice,
@@ -82,13 +90,24 @@ export function DocumentEditor({
     draft?.values.vehicleId ?? current?.vehicleId ?? initial?.vehicleId ?? "",
   );
   const initialCustomer = db.customers.find((row) => row.id === customerId);
-  const [items, setItems] = useState<LineItem[]>(
-    draft?.values.items ??
+  const initialDocumentTaxRate =
+    draft?.values.taxRate ??
+    (current
+      ? (current.taxRate ?? 0)
+      : initialCustomer?.taxExempt
+        ? 0
+        : Number(db.replica.preferences.taxRate ?? 0));
+  const [items, setItems] = useState<LineItem[]>(() =>
+    (
+      draft?.values.items ??
       current?.items.map((i) => ({ ...i })) ?? [
         {
           id: "new-1",
           name: "",
-          type: "Labor",
+          type: "Labor" as const,
+          pricingMode: db.replica.preferences.laborRateFixed
+            ? ("Fixed" as const)
+            : ("Hourly" as const),
           quantity: 1,
           price: defaultLaborPrice(
             db,
@@ -106,24 +125,12 @@ export function DocumentEditor({
                 "",
             ) *
             (1 - Number(db.replica.preferences.laborProfitMargin || 0) / 100),
-          taxRate: defaultItemTax(
-            db,
-            "Labor",
-            draft?.values.customerId ||
-              current?.customerId ||
-              initial?.customerId ||
-              "",
-          ),
+          ...documentLineTax(db, "Labor", customerId),
         },
-      ],
+      ]
+    ).map((item) => normalizeDocumentLine(item, initialDocumentTaxRate)),
   );
-  const [taxRate, setTaxRate] = useState(
-    draft?.values.taxRate ??
-      current?.taxRate ??
-      (initialCustomer?.taxExempt
-        ? 0
-        : Number(db.replica.preferences.taxRate ?? 0)),
-  );
+  const [taxRate, setTaxRate] = useState(initialDocumentTaxRate);
   const [discountRule, setDiscountRule] = useState<DiscountRule>(() => {
     if (draft?.values.discountRule || current?.discountRule)
       return structuredClone(
@@ -149,7 +156,12 @@ export function DocumentEditor({
     (discountRule.type !== "Percentage" || discountRule.value <= 100);
   const discount = discountValid ? discountAmount(items, discountRule) : 0;
   const [otherOverride, setOther] = useState<number | undefined>(
-    draft ? draft.values.otherOverride : current?.other,
+    draft
+      ? (draft.values.otherOverride ??
+          (current ? (current.other ?? 0) : undefined))
+      : current
+        ? (current.other ?? 0)
+        : undefined,
   );
   const [couponCode, setCouponCode] = useState(
     draft?.values.couponCode ?? current?.couponCode ?? "",
@@ -206,10 +218,10 @@ export function DocumentEditor({
   );
   const [catalog, setCatalog] = useState("");
   const [catalogDialog, setCatalogDialog] = useState<{
-    kind: "part" | "labor" | "save-part";
+    kind: "part" | "labor" | "save-part" | "save-labor";
     lineId?: string;
   }>();
-  const [procurementOpen, setProcurementOpen] = useState(false);
+  const [procurementDraftId, setProcurementDraftId] = useState("");
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [columns, setColumns] = useState<string[]>(
     () =>
@@ -251,9 +263,43 @@ export function DocumentEditor({
   ) {
     if (id === "new-1") pristineDefaultLabor.current = false;
     setItems((previous) =>
-      previous.map((item) =>
-        item.id === id ? { ...item, [key]: value } : item,
-      ),
+      previous.map((item) => {
+        if (item.id !== id) return item;
+        if (["pricingMode", "hours", "rate", "fixedRate"].includes(key))
+          return changeLaborPricing(item, { [key]: value });
+        if (key === "taxable")
+          return changeLineTax(item, { taxable: value === true }, taxRate);
+        if (key === "taxRate")
+          return changeLineTax(
+            item,
+            { taxRateSource: "Custom", customTaxRate: Number(value) },
+            taxRate,
+          );
+        if (key === "taxRateSource")
+          return changeLineTax(
+            item,
+            { taxRateSource: value as "Document" | "Custom" },
+            taxRate,
+          );
+        if (key === "type") {
+          const type = value as LineItem["type"];
+          return normalizeDocumentLine(
+            {
+              ...item,
+              type,
+              partId: undefined,
+              serviceId: undefined,
+              pricingMode: type === "Labor" ? "Hourly" : undefined,
+              hours: type === "Labor" ? item.quantity : undefined,
+              rate: type === "Labor" ? item.price : undefined,
+              fixedRate:
+                type === "Labor" ? item.quantity * item.price : undefined,
+            },
+            taxRate,
+          );
+        }
+        return { ...item, [key]: value };
+      }),
     );
   }
   const selectableParts = [
@@ -272,35 +318,37 @@ export function DocumentEditor({
     if (part)
       setItems((previous) => [
         ...previous,
-        {
-          id: crypto.randomUUID(),
-          name: part.name,
-          type: "Part",
-          quantity: 1,
-          price: markedPartPrice(db, part.cost, part.price, customerId),
-          cost: part.cost,
-          partId: db.parts.some((row) => row.id === part.id)
-            ? part.id
-            : undefined,
-          unit: part.unit,
-          taxRate: defaultItemTax(db, "Part", customerId),
-        },
+        normalizeDocumentLine(
+          {
+            id: crypto.randomUUID(),
+            name: part.name,
+            description: part.description,
+            type: "Part",
+            quantity: 1,
+            price: markedPartPrice(db, part.cost, part.price, customerId),
+            cost: part.cost,
+            partId: db.parts.some((row) => row.id === part.id)
+              ? part.id
+              : undefined,
+            unit: part.unit,
+            ...documentLineTax(db, "Part", customerId),
+          },
+          taxRate,
+        ),
       ]);
   }
   function addService(serviceId: string) {
-    const service = db.replica.records.services.find((s) => s.id === serviceId);
-    if (service) {
+    const service = db.replica.records.services.find(
+      (row) => row.id === serviceId,
+    );
+    if (service)
       setItems((previous) => [
         ...previous,
-        {
-          id: crypto.randomUUID(),
-          name: String(service.name),
-          type: "Labor",
-          taxRate: defaultItemTax(db, "Labor", customerId),
-          ...laborServicePricing(db, service, customerId),
-        },
+        normalizeDocumentLine(
+          serviceDocumentLine(db, service, customerId),
+          taxRate,
+        ),
       ]);
-    }
   }
   function draftValues(): DocumentDraftValues {
     const fields = Object.fromEntries(
@@ -344,14 +392,14 @@ export function DocumentEditor({
     return next;
   }
   async function openCatalogTool(
-    kind: "part" | "labor" | "save-part" | "order",
+    kind: "part" | "labor" | "save-part" | "save-labor" | "order",
     lineId?: string,
   ) {
     setBusy(true);
     setError("");
     try {
-      await saveDraft();
-      if (kind === "order") setProcurementOpen(true);
+      const saved = await saveDraft();
+      if (kind === "order") setProcurementDraftId(saved.id);
       else setCatalogDialog({ kind, lineId });
     } catch (error) {
       setError((error as Error).message);
@@ -369,14 +417,23 @@ export function DocumentEditor({
     await saveDraft(values);
   }
   async function useCatalogRecord(record: DemoRecord) {
-    if (catalogDialog?.kind === "save-part") {
+    if (
+      catalogDialog?.kind === "save-part" ||
+      catalogDialog?.kind === "save-labor"
+    ) {
       await persistCatalogItems(
         items.map((item) =>
           item.id === catalogDialog.lineId
             ? {
                 ...item,
-                partId: record.id,
-                unit: String(record.unit || item.unit || "件"),
+                ...(item.type === "Labor"
+                  ? { serviceId: record.id }
+                  : { partId: record.id }),
+                unit: String(
+                  item.unit ||
+                    record.unit ||
+                    (item.type === "Labor" ? "小時" : "件"),
+                ),
               }
             : item,
         ),
@@ -384,25 +441,31 @@ export function DocumentEditor({
       return;
     }
     const labor = catalogDialog?.kind === "labor";
-    const pricing = laborServicePricing(db, record, customerId);
-    const added: LineItem = {
-      id: `catalog-${record.id}`,
-      name: String(record.name),
-      type: labor ? "Labor" : "Part",
-      quantity: labor ? pricing.quantity : 1,
-      price: labor
-        ? pricing.price
-        : markedPartPrice(
-            db,
-            Number(record.cost || 0),
-            Number(record.price || 0),
-            customerId,
-          ),
-      cost: labor ? pricing.cost : Number(record.cost || 0),
-      partId: labor ? undefined : record.id,
-      unit: labor ? pricing.unit : String(record.unit || "件"),
-      taxRate: defaultItemTax(db, labor ? "Labor" : "Part", customerId),
-    };
+    const added: LineItem = labor
+      ? normalizeDocumentLine(
+          serviceDocumentLine(db, record, customerId, `catalog-${record.id}`),
+          taxRate,
+        )
+      : normalizeDocumentLine(
+          {
+            id: `catalog-${record.id}`,
+            name: String(record.name),
+            description: String(record.description || ""),
+            type: "Part",
+            quantity: 1,
+            price: markedPartPrice(
+              db,
+              Number(record.cost || 0),
+              Number(record.price || 0),
+              customerId,
+            ),
+            cost: Number(record.cost || 0),
+            partId: record.id,
+            unit: String(record.unit || "件"),
+            ...documentLineTax(db, "Part", customerId),
+          },
+          taxRate,
+        );
     await persistCatalogItems([
       ...items.filter(
         (item) =>
@@ -423,6 +486,7 @@ export function DocumentEditor({
         return {
           id: `purchase-${record.id}-${line.id}`,
           name: line.name,
+          description: part?.description,
           type: "Part" as const,
           partId: line.partId,
           quantity: line.quantity,
@@ -434,7 +498,10 @@ export function DocumentEditor({
             customerId,
           ),
           unit: part?.unit || "件",
-          taxRate: defaultItemTax(fresh, "Part", customerId),
+          ...documentLineTax(fresh, "Part", customerId),
+          taxRate: fresh.replica.preferences.useIndividualTaxRates
+            ? defaultItemTax(fresh, "Part", customerId)
+            : taxRate,
         };
       }),
     );
@@ -775,12 +842,24 @@ export function DocumentEditor({
                     setItems((rows) =>
                       rows.map((row) => ({
                         ...row,
-                        taxRate: defaultItemTax(db, row.type, client?.id || ""),
+                        ...(client?.taxExempt
+                          ? { taxable: false, taxRate: 0 }
+                          : row.taxRateSource === "Custom" ||
+                              row.taxable === false
+                            ? {}
+                            : {
+                                ...documentLineTax(
+                                  db,
+                                  row.type,
+                                  client?.id || "",
+                                ),
+                              }),
                         ...(pristineDefaultLabor.current &&
                         row.id === "new-1" &&
                         row.type === "Labor" &&
                         !row.name.trim()
                           ? {
+                              ...documentLineTax(db, "Labor", client?.id || ""),
                               price: defaultLaborPrice(db, client?.id || ""),
                               cost:
                                 defaultLaborPrice(db, client?.id || "") *
@@ -1072,6 +1151,7 @@ export function DocumentEditor({
                             db,
                             selectedPackage,
                             customerId,
+                            taxRate,
                           );
                           setItems((rows) => [
                             ...rows.filter(
@@ -1098,7 +1178,10 @@ export function DocumentEditor({
                     {items
                       .filter((item) => group === "All" || item.type === group)
                       .map((item, index) => (
-                        <div key={item.id} className="editor-line">
+                        <div
+                          key={item.id}
+                          className={`editor-line ${styles.documentLine}`}
+                        >
                           {columns.includes("type") && (
                             <label>
                               <span>{t("Type")}</span>
@@ -1116,12 +1199,14 @@ export function DocumentEditor({
                               </select>
                             </label>
                           )}
-                          <label className="line-description">
-                            <span>{t("Description")}</span>
+                          <label
+                            className={`line-description ${styles.lineName}`}
+                          >
+                            <span>{t("Item name")}</span>
                             <input
                               required
                               value={item.name}
-                              aria-label={t("Line description {number}", {
+                              aria-label={t("Line name {number}", {
                                 number: index + 1,
                               })}
                               onChange={(e) =>
@@ -1136,27 +1221,45 @@ export function DocumentEditor({
                             )}
                           </label>
                           <label>
-                            <span>{t("Quantity")}</span>
+                            <span>
+                              {t(item.type === "Labor" ? "Hours" : "Quantity")}
+                            </span>
                             <input
                               type="number"
                               min="0.01"
                               step="any"
                               required
-                              value={item.quantity}
+                              disabled={
+                                item.type === "Labor" &&
+                                item.pricingMode === "Fixed"
+                              }
+                              value={
+                                item.type === "Labor"
+                                  ? (item.hours ?? item.quantity)
+                                  : item.quantity
+                              }
                               aria-label={t("Line quantity {number}", {
                                 number: index + 1,
                               })}
                               onChange={(e) =>
                                 updateItem(
                                   item.id,
-                                  "quantity",
+                                  item.type === "Labor" ? "hours" : "quantity",
                                   Number(e.target.value),
                                 )
                               }
                             />
                           </label>
                           <label>
-                            <span>{t("Price")}</span>
+                            <span>
+                              {t(
+                                item.type === "Labor"
+                                  ? item.pricingMode === "Fixed"
+                                    ? "Fixed rate"
+                                    : "Rate per hour"
+                                  : "Price",
+                              )}
+                            </span>
                             <input
                               type="number"
                               min="0"
@@ -1169,8 +1272,86 @@ export function DocumentEditor({
                               onChange={(e) =>
                                 updateItem(
                                   item.id,
-                                  "price",
+                                  item.type === "Labor"
+                                    ? item.pricingMode === "Fixed"
+                                      ? "fixedRate"
+                                      : "rate"
+                                    : "price",
                                   Number(e.target.value),
+                                )
+                              }
+                            />
+                          </label>
+                          {item.type === "Labor" && (
+                            <label>
+                              <span>
+                                {t(
+                                  item.pricingMode === "Fixed"
+                                    ? "Rate per hour"
+                                    : "Fixed rate",
+                                )}
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={
+                                  item.pricingMode === "Fixed"
+                                    ? (item.rate ?? item.price)
+                                    : (item.fixedRate ??
+                                      item.quantity * item.price)
+                                }
+                                aria-label={t(
+                                  item.pricingMode === "Fixed"
+                                    ? "Line hourly rate {number}"
+                                    : "Line fixed rate {number}",
+                                  { number: index + 1 },
+                                )}
+                                onChange={(event) =>
+                                  updateItem(
+                                    item.id,
+                                    item.pricingMode === "Fixed"
+                                      ? "rate"
+                                      : "fixedRate",
+                                    Number(event.target.value),
+                                  )
+                                }
+                              />
+                            </label>
+                          )}
+                          {item.type === "Labor" && (
+                            <label>
+                              <span>{t("Labor type")}</span>
+                              <select
+                                value={item.pricingMode || "Hourly"}
+                                aria-label={t("Labor pricing mode {number}", {
+                                  number: index + 1,
+                                })}
+                                onChange={(event) =>
+                                  updateItem(
+                                    item.id,
+                                    "pricingMode",
+                                    event.target.value,
+                                  )
+                                }
+                              >
+                                <option value="Hourly">{t("Hourly")}</option>
+                                <option value="Fixed">{t("Fixed rate")}</option>
+                              </select>
+                            </label>
+                          )}
+                          <label className={styles.lineDescription}>
+                            <span>{t("Description")}</span>
+                            <input
+                              value={item.description ?? ""}
+                              aria-label={t("Line description {number}", {
+                                number: index + 1,
+                              })}
+                              onChange={(event) =>
+                                updateItem(
+                                  item.id,
+                                  "description",
+                                  event.target.value,
                                 )
                               }
                             />
@@ -1219,20 +1400,12 @@ export function DocumentEditor({
                             <label className="line-taxable">
                               <input
                                 type="checkbox"
-                                checked={item.taxRate !== 0}
+                                checked={item.taxable !== false}
                                 onChange={(event) =>
                                   updateItem(
                                     item.id,
-                                    "taxRate",
-                                    event.target.checked
-                                      ? defaultItemTax(
-                                          db,
-                                          item.type,
-                                          customerId,
-                                        ) ||
-                                          taxRate ||
-                                          undefined
-                                      : 0,
+                                    "taxable",
+                                    event.target.checked,
                                   )
                                 }
                               />
@@ -1242,12 +1415,43 @@ export function DocumentEditor({
                           {columns.includes("taxRate") && (
                             <label>
                               <span>{t("Tax rate (%)")}</span>
+                              <select
+                                className={styles.taxSource}
+                                aria-label={t("Line tax source {number}", {
+                                  number: index + 1,
+                                })}
+                                value={item.taxRateSource || "Document"}
+                                onChange={(event) =>
+                                  updateItem(
+                                    item.id,
+                                    "taxRateSource",
+                                    event.target.value,
+                                  )
+                                }
+                              >
+                                <option value="Document">
+                                  {t("Document tax rate")}
+                                </option>
+                                <option value="Custom">
+                                  {t("Custom tax rate")}
+                                </option>
+                              </select>
                               <input
                                 type="number"
                                 min="0"
                                 max="100"
                                 step="any"
-                                value={item.taxRate ?? taxRate}
+                                disabled={
+                                  item.taxable === false ||
+                                  item.taxRateSource !== "Custom"
+                                }
+                                value={
+                                  item.taxRateSource === "Custom"
+                                    ? (item.customTaxRate ??
+                                      item.taxRate ??
+                                      taxRate)
+                                    : taxRate
+                                }
                                 aria-label={t("Line tax rate {number}", {
                                   number: index + 1,
                                 })}
@@ -1274,18 +1478,26 @@ export function DocumentEditor({
                                   )
                                 }
                               />
-                              {t("Declined")}
+                              {t("Declined by customer")}
                             </label>
                           )}
                           {inventoryCreate &&
-                            item.type === "Part" &&
-                            !item.partId && (
+                            (item.type === "Part"
+                              ? !item.partId
+                              : !db.replica.records.services.some(
+                                  (service) => service.id === item.serviceId,
+                                )) && (
                               <button
                                 type="button"
                                 className="button small line-save-inventory"
                                 disabled={busy || !item.name.trim()}
                                 onClick={() =>
-                                  void openCatalogTool("save-part", item.id)
+                                  void openCatalogTool(
+                                    item.type === "Labor"
+                                      ? "save-labor"
+                                      : "save-part",
+                                    item.id,
+                                  )
                                 }
                               >
                                 {t("Save to Inventory")}
@@ -1327,7 +1539,13 @@ export function DocumentEditor({
                     type: "Labor",
                     quantity: 1,
                     price: defaultLaborPrice(db, customerId),
-                    taxRate: defaultItemTax(db, "Labor", customerId),
+                    pricingMode: db.replica.preferences.laborRateFixed
+                      ? "Fixed"
+                      : "Hourly",
+                    ...documentLineTax(db, "Labor", customerId),
+                    taxRate: db.replica.preferences.useIndividualTaxRates
+                      ? defaultItemTax(db, "Labor", customerId)
+                      : taxRate,
                     cost:
                       defaultLaborPrice(db, customerId) *
                       (1 -
@@ -1495,13 +1713,8 @@ export function DocumentEditor({
                 value={taxRate}
                 onChange={(event) => {
                   const rate = Number(event.target.value);
+                  setItems((rows) => changeDocumentTax(rows, taxRate, rate));
                   setTaxRate(rate);
-                  setItems((rows) =>
-                    rows.map((row) => ({
-                      ...row,
-                      taxRate: row.taxRate === 0 ? 0 : rate,
-                    })),
-                  );
                 }}
               />
             </Field>
@@ -1749,10 +1962,11 @@ export function DocumentEditor({
           onSaved={useCatalogRecord}
         />
       )}
-      {procurementOpen && (
+      {procurementDraftId && (
         <ProcurementDialog
           workOrderId={kind === "WorkOrder" ? id : undefined}
-          onClose={() => setProcurementOpen(false)}
+          draftId={procurementDraftId}
+          onClose={() => setProcurementDraftId("")}
           onComplete={usePurchaseOrders}
         />
       )}

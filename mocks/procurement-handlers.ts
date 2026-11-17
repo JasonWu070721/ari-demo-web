@@ -1,3 +1,4 @@
+import { procurementDraftContext } from "@/lib/document-procurement";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
@@ -118,6 +119,7 @@ export const procurementHandlers = [
         items: { id: string; quantity: number; quotedCost: number }[];
         notes: string;
         workOrderId?: string;
+        draftId?: string;
       };
     if (!hasAccess(requestActor(), "Accounting", "Create"))
       return fail("Your role does not allow this action.", 403);
@@ -125,10 +127,51 @@ export const procurementHandlers = [
     const prior = db.replica.procurementRequests?.find(
       (row) => row.id === body.requestId,
     );
+    let context: ReturnType<typeof procurementDraftContext> | undefined;
+    if (body.draftId) {
+      try {
+        context = procurementDraftContext(
+          db,
+          body.draftId,
+          requestActor()!.userId,
+          Boolean(prior),
+        );
+      } catch (error) {
+        return fail((error as Error).message, 409);
+      }
+      const documentModule =
+        context.sourceDocumentKind === "WorkOrder"
+          ? "Work orders"
+          : context.sourceDocumentKind === "Estimate"
+            ? "Estimates"
+            : "Invoices";
+      if (
+        !hasAccess(
+          requestActor(),
+          documentModule,
+          context.documentId ? "Edit" : "Create",
+        )
+      )
+        return fail("Your role does not allow this action.", 403);
+      if (body.workOrderId && body.workOrderId !== context.workOrderId)
+        return fail("Choose the document’s associated job card.");
+    }
     if (prior) {
       const records = prior.recordIds.map((id) =>
         db.replica.records.accounting.find((row) => row.id === id),
       );
+      if (
+        records.some(
+          (record) =>
+            record &&
+            String(record.sourceDraftId || "") !==
+              String(context?.sourceDraftId || ""),
+        )
+      )
+        return fail(
+          "This order request belongs to another document draft.",
+          409,
+        );
       return records.every(Boolean)
         ? HttpResponse.json(records)
         : fail("Record not found.", 404);
@@ -237,9 +280,10 @@ export const procurementHandlers = [
           status: "Draft",
           paidAmount: 0,
           notes: String(body.notes || "供應商採購訂單，請確認規格與交期。"),
-          workOrderId: body.workOrderId || "",
+          workOrderId: context?.workOrderId || body.workOrderId || "",
           requestId: `${body.requestId}:${vendorId}`,
         });
+        if (context) Object.assign(record, context);
         working.replica.records.accounting.unshift(record);
         return record;
       });

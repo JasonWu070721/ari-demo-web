@@ -1,3 +1,4 @@
+import { documentLineTax } from "@/lib/document-lines";
 import { workflow } from "@/lib/workflow";
 import { vehicleOdometerUnit } from "@/lib/odometer";
 import { HttpResponse } from "msw";
@@ -16,7 +17,6 @@ import {
 import { localDate, orderTotal } from "@/lib/format";
 import { nextDocumentNumber, documentBody } from "./replica-handlers";
 import {
-  defaultItemTax,
   defaultLaborPrice,
   markedPartPrice,
   recurringTotal,
@@ -254,21 +254,28 @@ export const diagnosticHandlers = [
       .map((row) => ({
         id: crypto.randomUUID(),
         name: row.name,
+        description: db.parts.find((part) => part.id === row.id)?.description,
+        unit: db.parts.find((part) => part.id === row.id)?.unit || "件",
         partId: row.id,
         type: "Part",
         quantity: row.quantity,
         price: markedPartPrice(db, row.cost, row.price, vehicle.customerId),
         cost: row.cost,
-        taxRate: defaultItemTax(db, "Part", vehicle.customerId),
+        ...documentLineTax(db, "Part", vehicle.customerId),
       }));
     if (body.includeLabor)
       items.unshift({
         id: crypto.randomUUID(),
         name: guide.name,
+        description: guide.description,
         type: "Labor",
+        pricingMode: "Hourly",
+        hours: guide.hours,
+        rate: defaultLaborPrice(db, vehicle.customerId),
+        unit: "小時",
         quantity: guide.hours,
         price: defaultLaborPrice(db, vehicle.customerId),
-        taxRate: defaultItemTax(db, "Labor", vehicle.customerId),
+        ...documentLineTax(db, "Labor", vehicle.customerId),
       });
     const customer = db.customers.find((row) => row.id === vehicle.customerId);
     const taxRate = Number(db.replica.preferences.taxRate || 0);

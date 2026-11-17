@@ -26,9 +26,19 @@ Draft、Voided、Written Off、Refunded 無法新增收款。每筆有效分攤�
 
 未勾選 Received 的付款保存為 Pending，金額尚未計入帳單實收。確認收到時重新檢查帳單狀態、餘額及抵用金，成功後更新帳單與收據目前狀態。訂金請求保存金額與事件，可從帳單詳情查看。
 
-線上付款與 POS 費用依店家設定計算。Payment 分開保存帳單分攤額、processingFee、chargedAmount 與 settledAmount。設定可決定線上費用由車主承擔。刷卡終端機的配對與斷線由 MSW 模擬。
+線上付款與 POS 費用依店家設定計算。Payment 分開保存帳單分攤額、processingFee、chargedAmount 與 settledAmount。線上付款與 POS 各有車主承擔開關、費用標籤、固定金額／百分比及費用值。刷卡終端機的配對與斷線由 MSW 模擬。
 
 消費分期付款會導向 Financing 工作區並帶入帳單與金額，申請及入帳使用分期流程。
+
+Pending 線上付款綁定建立時的 processor 與 feePolicy。改選主要服務商後，處理該筆付款仍檢查原服務商是否連線，並使用原費用快照。Pending 編輯器可明確改綁已連線的 processor，重新建立該次費用政策。已完成交易保留自己的費用結果。
+
+Square／360Payments 終端機配對需要對應服務商已連線。POS 建立、編輯與待收款確認都再次檢查連線及終端機狀態。多張帳單共用交易時，固定費只計一次，兩位小數尾差由最後一筆分攤吸收。費用標籤保存在交易與收據快照，舊 compound 百分比加固定費仍可讀取。
+
+## 應收餘額
+
+[invoiceBalanceDue](../../lib/payments.ts) 為應收的共用規則。有效 Invoice 的餘額為 total 減 paid、最低為零並保留兩位小數。Estimate、Draft、Voided、Written Off／Written off 及 Refunded 的應收為零。
+
+客戶詳情 KPI、Invoices & Estimates 的 Balance due 欄與合計、Statement、帳單詳情、客戶入口、Dashboard、應收報表與資料匯出採同一規則。對帳單保留有效已付帳單供核對，排除免收及作廢狀態。客戶帳單表的 Total 仍顯示各文件原始金額，付款入口依可收款條件呈現。
 
 ## 退款、作廢與回收桶
 
@@ -82,3 +92,6 @@ Purchase order 可進入驗收並變成 Received，流程見 [庫存與採購](i
 Status、Process Online、Send to QuickBooks、Send SMS 皆有 mock 動作、處理／錯誤訊息與活動紀錄。線上付款須連接主要示範 provider，QuickBooks 需示範連線。批次 QuickBooks 依付款 Edit 權限同步傳入 ID，回傳筆數與來源。
 
 收據顯示目前版本及歷史更正，歷史保留原分攤和更正原因。程式入口為 [payment-editor.tsx](../../components/payment-editor.tsx)、[payment-invoice-selector.tsx](../../components/payment-invoice-selector.tsx)、[payment-edit-handlers.ts](../../mocks/payment-edit-handlers.ts)、[payment-operations.ts](../../lib/payment-operations.ts)。
+
+
+收據模板與表格式 PDF 同時提供原付款、含費用的實際支付、費用標籤／金額、目前淨實收與退款。顯示金額使用當筆交易快照，後續費用設定變更影響新政策。

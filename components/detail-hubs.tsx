@@ -6,6 +6,7 @@ import { localDate, money } from "@/lib/format";
 import type { Customer, Vehicle } from "@/lib/types";
 import type { DemoRecord } from "@/lib/replica";
 import type { CustomerCreditEntry } from "@/lib/customer-credit";
+import { invoiceBalanceDue, roundMoney } from "@/lib/payments";
 import { hasAccess } from "@/lib/session";
 import { useSession } from "./session-provider";
 import { useWorkspace } from "./workspace-provider";
@@ -84,9 +85,9 @@ export function CustomerHub({ customer }: { customer: Customer }) {
       row.status !== "Voided",
   );
   const paid = invoices.reduce((sum, row) => sum + row.paid, 0);
-  const due = invoices
-    .filter((row) => !["Written Off", "Written off"].includes(row.status))
-    .reduce((sum, row) => sum + Math.max(0, row.total - row.paid), 0);
+  const due = roundMoney(
+    invoices.reduce((sum, row) => sum + invoiceBalanceDue(row), 0),
+  );
   async function open(panel: "credit" | "chat") {
     setPanel(panel);
     setBusy(true);

@@ -37,6 +37,7 @@ export interface PaymentReceipt {
     method: string;
     chargedAmount: number;
     processingFee: number;
+    feeLabel?: string;
     notes: string;
     checkNumber?: string;
     cardLast4?: string;
@@ -107,6 +108,7 @@ export function ensurePaymentReceipts(db: Database) {
           method: payment.method,
           chargedAmount: payment.chargedAmount ?? payment.amount,
           processingFee: payment.processingFee || 0,
+          feeLabel: payment.feePolicy?.label,
           notes: payment.notes || "",
           checkNumber: payment.checkNumber,
           cardLast4: payment.cardLast4,
@@ -150,6 +152,7 @@ export function revisePaymentReceipts(
             method: payment.method,
             chargedAmount: payment.chargedAmount ?? payment.amount,
             processingFee: payment.processingFee || 0,
+            feeLabel: payment.feePolicy?.label,
             notes: payment.notes || "",
             checkNumber: payment.checkNumber,
             cardLast4: payment.cardLast4,
@@ -221,6 +224,10 @@ export function receiptContext(db: Database, id: string) {
       "receipt.RefundedAmount": roundMoney(
         entries.reduce((sum, row) => sum + row.refundedAmount, 0),
       ),
+      "receipt.FeeLabel":
+        [
+          ...new Set(entries.map((entry) => entry.feeLabel).filter(Boolean)),
+        ].join(" / ") || "處理費",
       "receipt.Fee": roundMoney(
         entries.reduce((sum, row) => sum + row.processingFee, 0),
       ),
@@ -248,7 +255,14 @@ export function receiptPdfData(db: Database, id: string): ExportReport {
   const context = receiptContext(db, id);
   return {
     title: `付款收據 ${receipt.number}`,
-    subtitle: `${receipt.createdAt} · ${receipt.customer.name} · ${receipt.currency} · 修訂 ${receipt.version || 1}\n${receipt.shop.address} · ${receipt.shop.phone}\n原付款 ${context.values["receipt.Amount"]} · 目前實收 ${context.values["receipt.NetAmount"]} · 已退款 ${context.values["receipt.RefundedAmount"]}\n交易編號 ${receipt.transactionId}`,
+    subtitle: [
+      `${receipt.createdAt} · ${receipt.customer.name} · ${receipt.currency} · 修訂 ${receipt.version || 1}`,
+      `${context.values["receipt.FeeLabel"]} ${context.values["receipt.Fee"]}`,
+      `${receipt.shop.address} · ${receipt.shop.phone}`,
+      `原付款 ${context.values["receipt.Amount"]} · 實際支付（含費用） ${context.values["receipt.ChargedAmount"]}`,
+      `目前實收 ${context.values["receipt.NetAmount"]} · 已退款 ${context.values["receipt.RefundedAmount"]}`,
+      `交易編號 ${receipt.transactionId}`,
+    ].join("\n"),
     shop: receipt.shop.name,
     fields: [
       { key: "allocation.Invoice", label: "帳單編號" },

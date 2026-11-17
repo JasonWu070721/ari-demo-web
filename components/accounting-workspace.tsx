@@ -23,6 +23,7 @@ import {
 } from "@/lib/accounting";
 import { hasAccess } from "@/lib/session";
 import { localDate, money } from "@/lib/format";
+import { readDateFilter, type DateFilter } from "@/lib/workspace-navigation";
 import type { DemoRecord } from "@/lib/replica";
 import { useI18n } from "./i18n-provider";
 import { useSession } from "./session-provider";
@@ -67,15 +68,21 @@ function AccountingQuery() {
       key={query.toString()}
       documentId={query.get("document") || ""}
       purchaseParts={query.get("purchase") === "1"}
+      initialTab={query.get("tab") || "Expenses"}
+      initialDateFilter={readDateFilter(query)}
     />
   );
 }
 function AccountingContent({
   documentId,
   purchaseParts,
+  initialTab,
+  initialDateFilter,
 }: {
   documentId: string;
   purchaseParts: boolean;
+  initialTab: string;
+  initialDateFilter: DateFilter;
 }) {
   const { db, reload, notify, inspect } = useWorkspace();
   const { session } = useSession();
@@ -88,7 +95,9 @@ function AccountingContent({
       ? "Income"
       : initialRecord && initialRecord.kind !== "Expense"
         ? "Purchases"
-        : "Expenses",
+        : ["Expenses", "Purchases", "Income"].includes(initialTab)
+          ? initialTab
+          : "Expenses",
   );
   const [dueOnly, setDueOnly] = useState(false);
   const [mode, setMode] = useState<{
@@ -392,6 +401,10 @@ function AccountingContent({
         title={tab}
         rows={visible}
         columns={columns}
+        dateValue={(row) => String(row.date || row.createdAt)}
+        initialInterval={initialDateFilter.interval}
+        initialFrom={initialDateFilter.from}
+        initialTo={initialDateFilter.to}
         initialColumns={[
           "number",
           "vendor",
@@ -401,7 +414,6 @@ function AccountingContent({
           "balance",
           "status",
         ]}
-        dateValue={(row) => String(row.date)}
         onOpen={(row) => {
           setError("");
           setMode({ kind: "view", id: row.id });

@@ -15,7 +15,7 @@ export function DocumentCatalogDialog({
   onClose,
   onSaved,
 }: {
-  kind: "part" | "labor" | "save-part";
+  kind: "part" | "labor" | "save-part" | "save-labor";
   line?: LineItem;
   customerId: string;
   onClose: () => void;
@@ -23,13 +23,14 @@ export function DocumentCatalogDialog({
 }) {
   const { db } = useWorkspace();
   const requestId = useRef(crypto.randomUUID());
-  const resource = kind === "labor" ? "services" : "parts";
+  const resource =
+    kind === "labor" || kind === "save-labor" ? "services" : "parts";
   const fields =
     resource === "parts" ? coreFields.parts : resources.services.fields;
   return (
     <RecordForm
       title={
-        kind === "save-part"
+        kind === "save-part" || kind === "save-labor"
           ? "Save to Inventory"
           : kind === "labor"
             ? "New labor"
@@ -46,15 +47,23 @@ export function DocumentCatalogDialog({
               stock: 0,
               minimum: 0,
               category: "其他",
+              description: line?.description || "",
             }
           : {
-              duration: 1,
-              rate: defaultLaborPrice(db, customerId),
-              price: defaultLaborPrice(db, customerId),
+              name: line?.name || "",
+              description: line?.description || "",
+              duration: line?.hours ?? line?.quantity ?? 1,
+              rate:
+                line?.rate ?? line?.price ?? defaultLaborPrice(db, customerId),
+              price:
+                line?.fixedRate ??
+                (line
+                  ? line.quantity * line.price
+                  : defaultLaborPrice(db, customerId)),
               category: "Maintenance",
-              pricingMode: db.replica.preferences.laborRateFixed
-                ? "Fixed"
-                : "Hourly",
+              pricingMode:
+                line?.pricingMode ??
+                (db.replica.preferences.laborRateFixed ? "Fixed" : "Hourly"),
             }
       }
       onClose={onClose}

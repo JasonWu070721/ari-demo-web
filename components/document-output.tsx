@@ -38,6 +38,7 @@ export function DocumentOutput({
   const [conflict, setConflict] = useState(false);
   const assignmentVersion = useRef(document?.version || 1);
   const assignmentRequest = useRef("");
+  const sendRequest = useRef("");
   const type =
     target.formType ||
     (document && "kind" in document ? document.kind : "Job Card");
@@ -61,6 +62,7 @@ export function DocumentOutput({
         onClick={() => {
           assignmentVersion.current = document?.version || 1;
           assignmentRequest.current = "";
+          sendRequest.current = "";
           setTemplate(document?.templateId || "");
           setError("");
           setConflict(false);
@@ -107,6 +109,7 @@ export function DocumentOutput({
                   onChange={(event) => {
                     setTemplate(event.target.value);
                     assignmentRequest.current = "";
+                    sendRequest.current = "";
                     setSent(false);
                   }}
                 >
@@ -142,7 +145,9 @@ export function DocumentOutput({
             {sent && document?.renderedSnapshot ? (
               <>
                 <p className="snapshot-note">
-                  {t("Sent document snapshot")} · v
+                  {t("Sent document snapshot")} · {t("Document version")}{" "}
+                  {document.renderedSnapshot.documentVersion ?? "—"} ·{" "}
+                  {t("Template version")}{" "}
                   {document.renderedSnapshot.templateVersion}
                 </p>
                 <TemplateFrame
@@ -195,6 +200,7 @@ export function DocumentOutput({
                     if (!record) throw new Error("Record not found.");
                     assignmentVersion.current = record.version || 1;
                     assignmentRequest.current = "";
+                    sendRequest.current = "";
                     setConflict(false);
                     setError("");
                   } catch (error) {
@@ -267,17 +273,27 @@ export function DocumentOutput({
                   setBusy(true);
                   setError("");
                   try {
-                    await api(`/invoices/${target.id}/send`, {
-                      method: "POST",
-                      body: JSON.stringify({
-                        emailTemplateId:
-                          channel === "Email" ? chosen : undefined,
-                      }),
-                    });
+                    sendRequest.current ||= crypto.randomUUID();
+                    const result = await api<{ version: number }>(
+                      `/invoices/${target.id}/send`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({
+                          expectedVersion: assignmentVersion.current,
+                          requestId: sendRequest.current,
+                          emailTemplateId:
+                            channel === "Email" ? chosen : undefined,
+                        }),
+                      },
+                    );
+                    assignmentVersion.current = result.version;
                     await reload();
+                    sendRequest.current = "";
                     setSent(true);
                     notify("Mock message sent");
                   } catch (e) {
+                    if (e instanceof ApiError && e.status === 409)
+                      setConflict(true);
                     setError(
                       e instanceof Error
                         ? e.message

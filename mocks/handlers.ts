@@ -1,3 +1,12 @@
+import {
+  feePolicyTotal,
+  onlineProcessors,
+  paymentDetails,
+  paymentFeePolicy,
+  validPaymentDate,
+  validatePaymentProvider,
+} from "@/lib/payment-operations";
+import { roundMoney } from "@/lib/payments";
 import { crmAssistHandlers } from "./crm-assist-handlers";
 import { documentCatalogHandlers } from "./document-catalog-handlers";
 import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
@@ -21,7 +30,8 @@ import { bookingHandlers } from "./booking-handlers";
 import { reportHandlers } from "./report-handlers";
 import { jobCardHandlers } from "./job-card-handlers";
 import { recordJobChange, setJobStatus } from "@/lib/job-cards";
-import { onlinePaymentFee } from "@/lib/payments";
+import { readDocumentItems } from "./editor-helpers";
+import { snapshotTaxBreakdown } from "@/lib/tax-breakdown";
 import { workspaceSettingsHandlers } from "./workspace-settings-handlers";
 import { campaignHandlers } from "./campaign-handlers";
 import { financingHandlers } from "./financing-handlers";
@@ -37,6 +47,7 @@ import {
   type Invoice,
   type LineItem,
   type Part,
+  type Payment,
   type Vehicle,
   type WorkOrder,
 } from "@/lib/types";
@@ -87,27 +98,13 @@ function validRelation(customerId: unknown, vehicleId: unknown) {
   );
 }
 
-function readItems(value: unknown): LineItem[] | null {
-  if (!Array.isArray(value) || value.length === 0) return null;
-  const items: LineItem[] = [];
-  for (const item of value) {
-    if (
-      !item ||
-      !text(item.name) ||
-      !positive(item.quantity) ||
-      !nonnegative(item.price) ||
-      !["Labor", "Part"].includes(item.type)
-    )
-      return null;
-    items.push({
-      id: id("item"),
-      name: text(item.name),
-      type: item.type,
-      quantity: item.quantity,
-      price: item.price,
-    });
+function readItems(value: unknown, taxRate = 0): LineItem[] | null {
+  try {
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) return null;
+    return readDocumentItems(value, taxRate);
+  } catch {
+    return null;
   }
-  return items;
 }
 
 export const handlers = [
@@ -230,7 +227,7 @@ export const handlers = [
   http.post(`${base}/work-orders`, async ({ request }) => {
     await delay(240);
     const body = (await request.json()) as Record<string, unknown>;
-    const items = readItems(body.items);
+    const items = readItems(body.items, Number(body.taxRate ?? 0));
     if (!validRelation(body.customerId, body.vehicleId))
       return invalid("Choose a vehicle that belongs to the selected customer.");
     if (!text(body.title) || !items || !validDate(body.dueAt))
@@ -251,6 +248,10 @@ export const handlers = [
       createdAt: localDate(),
       dueAt: text(body.dueAt),
       items,
+      taxRate: Number(body.taxRate ?? 0),
+      taxBreakdown: snapshotTaxBreakdown(db, items, {
+        taxRate: Number(body.taxRate ?? 0),
+      }),
     };
     db.workOrders.unshift(order);
     recordJobChange(db, order, "已建立工單");
@@ -339,7 +340,7 @@ export const handlers = [
   http.post(`${base}/estimates`, async ({ request }) => {
     await delay(240);
     const body = (await request.json()) as Record<string, unknown>;
-    const items = readItems(body.items);
+    const items = readItems(body.items, Number(body.taxRate ?? 0));
     if (
       !validRelation(body.customerId, body.vehicleId) ||
       !items ||
@@ -357,7 +358,11 @@ export const handlers = [
       vehicleId: text(body.vehicleId),
       title: text(body.title),
       status: "Draft",
-      total: orderTotal(items),
+      total: orderTotal(items, { taxRate: Number(body.taxRate ?? 0) }),
+      taxRate: Number(body.taxRate ?? 0),
+      taxBreakdown: snapshotTaxBreakdown(db, items, {
+        taxRate: Number(body.taxRate ?? 0),
+      }),
       paid: 0,
       createdAt: localDate(),
       dueAt: shiftDate(localDate(), 14),
@@ -412,7 +417,11 @@ export const handlers = [
       )
     )
       return HttpResponse.json(invoice);
-    if (!positive(body.amount) || body.amount > invoice.total - invoice.paid)
+    if (
+      !positive(body.amount) ||
+      roundMoney(body.amount) !== body.amount ||
+      body.amount > invoice.total - invoice.paid
+    )
       return invalid(
         "Payment must be greater than zero and cannot exceed the balance due.",
       );
@@ -423,7 +432,7 @@ export const handlers = [
     if (!canReceivePayment(invoice))
       return invalid("This invoice status does not allow new payments.");
     const payDate = body.createdAt ? String(body.createdAt) : localDate();
-    if (!validDate(payDate)) return invalid("Enter a valid date.");
+    if (!validPaymentDate(payDate)) return invalid("Enter a valid date.");
     const customer = db.customers.find((c) => c.id === invoice.customerId);
     const received = body.received !== false;
     if (
@@ -435,44 +444,80 @@ export const handlers = [
         ])
     )
       return invalid("Online payment is unavailable. Contact the shop.");
-    const fee =
-      body.method === "Online Payment"
-        ? onlinePaymentFee(db.replica.preferences, body.amount)
-        : undefined;
+    const method = body.method as Payment["method"];
+    const terminalId = String(body.terminalId || "");
+    if (terminalId && (method !== "Card" || !received))
+      return invalid(
+        "Select a connected terminal for a received card payment.",
+      );
+    const feePolicy = paymentFeePolicy(db, method, terminalId);
+    let details: ReturnType<typeof paymentDetails>;
+    try {
+      details = paymentDetails(method, body);
+      if (
+        method === "Online Payment" &&
+        !onlineProcessors.includes(feePolicy.provider)
+      )
+        throw new Error("Choose a connected processor.");
+      if (received)
+        validatePaymentProvider(db, {
+          method,
+          terminalId,
+          feePolicy,
+          provider: feePolicy.provider,
+        });
+    } catch (error) {
+      return invalid((error as Error).message, 409);
+    }
+    if (
+      body.outcome &&
+      !["Success", "Declined", "Cancelled"].includes(String(body.outcome))
+    )
+      return invalid("Choose valid options.");
+    if (body.outcome === "Declined")
+      return invalid("Mock card declined. Choose another outcome and retry.");
+    if (body.outcome === "Cancelled")
+      return invalid("Mock terminal transaction cancelled.");
+    const processingFee = feePolicyTotal(feePolicy, body.amount);
     if (
       received &&
-      body.method === "Account Credit" &&
+      method === "Account Credit" &&
       (!customer || (customer.credit ?? 0) < body.amount)
     )
       return invalid("The customer has insufficient account credit.");
-    if (received && body.method === "Account Credit" && customer)
-      customer.credit =
-        Math.round(((customer.credit ?? 0) - body.amount) * 100) / 100;
+    const payment: Payment = {
+      id: id("payment"),
+      invoiceId: invoice.id,
+      version: 1,
+      amount: body.amount,
+      method,
+      createdAt: payDate,
+      notes: text(body.notes),
+      terminalId: terminalId || undefined,
+      provider: feePolicy.provider,
+      feePolicy,
+      ...details,
+      processingFee,
+      chargedAmount: roundMoney(
+        body.amount + (feePolicy.paidByClient ? processingFee : 0),
+      ),
+      settledAmount: roundMoney(
+        body.amount - (feePolicy.paidByClient ? 0 : processingFee),
+      ),
+      status: received ? "Received" : "Pending",
+      requestId: text(body.requestId),
+      transactionId: `DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      refundedAmount: 0,
+      refunds: [],
+    };
+    if (received && method === "Account Credit" && customer)
+      customer.credit = roundMoney((customer.credit ?? 0) - body.amount);
     if (received) {
-      invoice.paid = Math.round((invoice.paid + body.amount) * 100) / 100;
+      invoice.paid = roundMoney(invoice.paid + body.amount);
       invoice.paidAt = payDate;
       recordInvoicePaymentChange(invoice, requestActor()?.name);
     }
-    db.payments.unshift({
-      id: id("payment"),
-      invoiceId: invoice.id,
-      amount: body.amount,
-      method: body.method as (typeof paymentMethods)[number],
-      createdAt: payDate,
-      notes: text(body.notes),
-      ...(fee
-        ? {
-            processingFee: fee.processingFee,
-            chargedAmount: fee.chargedAmount,
-            settledAmount: fee.settledAmount,
-            provider: String(
-              db.replica.preferences.primaryProcessor || "Online Payment",
-            ),
-          }
-        : {}),
-      status: received ? "Received" : "Pending",
-      requestId: text(body.requestId),
-    });
+    db.payments.unshift(payment);
     if (received) invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
     db.replica.records.activity.unshift({
       id: id("activity"),

@@ -7,7 +7,12 @@ import { Clock3, Play, Plus, Square, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { hasAccess } from "@/lib/session";
 import type { DemoRecord } from "@/lib/replica";
-import { timeActivityForEntry, type TimeActivity, type TimeOverview } from "@/lib/time-tracking";
+import {
+  timeActivityForEntry,
+  timeInputValue as localDateTime,
+  type TimeActivity,
+  type TimeOverview,
+} from "@/lib/time-tracking";
 import { useI18n } from "./i18n-provider";
 import { useSession } from "./session-provider";
 import { useWorkspace } from "./workspace-provider";
@@ -22,12 +27,6 @@ import {
   TableRegion,
 } from "./ui";
 
-function localDateTime(value = new Date().toISOString()) {
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
 function TimeSheet({
   record,
   activities,
@@ -53,21 +52,29 @@ function TimeSheet({
     startedAt: localDateTime(
       String(record?.startedAt || new Date().toISOString()),
     ),
-    endedAt: localDateTime(
-      String(record?.endedAt || record?.startedAt || new Date().toISOString()),
-    ),
+    endedAt:
+      record?.status === "Running"
+        ? ""
+        : localDateTime(
+            String(
+              record?.endedAt || record?.startedAt || new Date().toISOString(),
+            ),
+          ),
     notes: String(record?.notes || ""),
   });
   const [activityId, setActivityId] = useState(
-    timeActivityForEntry(activities, record)?.id || (record ? "historical" : ""),
+    timeActivityForEntry(activities, record)?.id ||
+      (record ? "historical" : ""),
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const requestId = useRef("");
-  const duration = Math.max(
-    0,
-    (Date.parse(fields.endedAt) - Date.parse(fields.startedAt)) / 3600000,
-  );
+  const duration = fields.endedAt
+    ? Math.max(
+        0,
+        (Date.parse(fields.endedAt) - Date.parse(fields.startedAt)) / 3600000,
+      )
+    : Number(record?.hours || 0);
   return (
     <Dialog
       title={record ? "Edit time sheet" : "New time sheet"}
@@ -84,7 +91,9 @@ function TimeSheet({
               method: record ? "PATCH" : "POST",
               body: JSON.stringify({
                 ...fields,
-                status: "Stopped",
+                status: fields.endedAt
+                  ? "Stopped"
+                  : String(record?.status || "Stopped"),
                 hours: duration,
                 expectedVersion: Number(record?.version || 1),
                 requestId: requestId.current,
@@ -140,7 +149,9 @@ function TimeSheet({
               }}
             >
               {record && !timeActivityForEntry(activities, record) && (
-                <option value="historical">{String(record.activity || t("Custom activity"))}</option>
+                <option value="historical">
+                  {String(record.activity || t("Custom activity"))}
+                </option>
               )}
               <option value="">{t("Custom activity")}</option>
               {activities.map((activity) => (
@@ -164,6 +175,7 @@ function TimeSheet({
             <Field label={t("Time In")}>
               <input
                 type="datetime-local"
+                step="any"
                 required
                 value={fields.startedAt}
                 onChange={(event) =>
@@ -174,7 +186,8 @@ function TimeSheet({
             <Field label={t("Time Out")}>
               <input
                 type="datetime-local"
-                required
+                step="any"
+                required={record?.status !== "Running"}
                 min={fields.startedAt}
                 value={fields.endedAt}
                 onChange={(event) =>

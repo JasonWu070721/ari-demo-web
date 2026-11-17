@@ -138,3 +138,92 @@
     max-width: 100%;
   }
 }
+
+:global(.editor-items) :global(.editor-line).documentLine {
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+.documentLine .lineName {
+  grid-column: span 2;
+}
+.documentLine .lineDescription {
+  grid-column: 1 / -1;
+}
+.documentLine .taxSource {
+  margin-bottom: 5px;
+}
+@media (max-width: 560px) {
+  :global(.editor-items) :global(.editor-line).documentLine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .documentLine .lineName {
+    grid-column: 1 / -1;
+  }
+}
+
+.appointmentFilters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px;
+}
+.appointmentFilters p {
+  margin: 0 0 8px;
+}
+.printFrame {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.offlineUnconfirmed {
+  --appointment-background: #f6f3e7;
+  --appointment-border: #a08b4d;
+}
+.offlineConfirmed {
+  --appointment-background: #edf5e3;
+  --appointment-border: #5c8746;
+}
+.onlineUnconfirmed {
+  --appointment-background: #edf3f9;
+  --appointment-border: #6b88a5;
+}
+.onlineConfirmed {
+  --appointment-background: #e1f1f1;
+  --appointment-border: #337c80;
+}
+.onlineCancelled,
+.offlineCancelled {
+  --appointment-background: #f9eaea;
+  --appointment-border: #a84848;
+}
+:is(
+  .offlineUnconfirmed,
+  .offlineConfirmed,
+  .onlineUnconfirmed,
+  .onlineConfirmed,
+  .onlineCancelled,
+  .offlineCancelled
+):is(:global(.calendar-event), :global(.month-event)) {
+  background: var(--appointment-background);
+  border-color: var(--appointment-border);
+}
+:is(
+  .offlineUnconfirmed,
+  .offlineConfirmed,
+  .onlineUnconfirmed,
+  .onlineConfirmed,
+  .onlineCancelled
+):global(.legend-dot) {
+  background: var(--appointment-border);
+}
+.onlineCancelled:global(.calendar-event) strong,
+.onlineCancelled:global(.month-event) strong,
+.offlineCancelled:global(.calendar-event) strong,
+.offlineCancelled:global(.month-event) strong {
+  text-decoration: line-through;
+}

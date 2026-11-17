@@ -12,6 +12,7 @@ import {
 import type { DemoRecord } from "@/lib/replica";
 import { money } from "@/lib/format";
 import { roundMoney } from "@/lib/payments";
+import { changeLaborPricing } from "@/lib/document-lines";
 import { hasAccess } from "@/lib/session";
 import { useI18n } from "./i18n-provider";
 import { useSession } from "./session-provider";
@@ -39,14 +40,30 @@ function PackageEditor({
   const [priceMode, setPriceMode] = useState(
     String(record?.priceMode || (record ? "Fixed" : "Calculated")),
   );
-  const [price, setPrice] = useState(Number(record?.price || 0));
+  const [price, setPrice] = useState(
+    Number(record?.price ?? packageSubtotal(packageLines(db, record))),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(crypto.randomUUID());
   const subtotal = packageSubtotal(lines);
   function update(id: string, change: Partial<PackageLine>) {
     setLines((previous) =>
-      previous.map((line) => (line.id === id ? { ...line, ...change } : line)),
+      previous.map((line) => {
+        if (line.id !== id) return line;
+        if (
+          line.type === "Labor" &&
+          ["pricingMode", "hours", "rate", "fixedRate"].some((key) =>
+            Object.hasOwn(change, key),
+          )
+        ) {
+          return {
+            ...line,
+            ...changeLaborPricing({ ...line, type: "Labor" }, change),
+          };
+        }
+        return { ...line, ...change };
+      }),
     );
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -169,23 +186,52 @@ function PackageEditor({
                       }
                     />
                   </Field>
+                  {line.type === "Labor" && (
+                    <Field label={t("Labor type")}>
+                      <select
+                        value={line.pricingMode || "Hourly"}
+                        onChange={(event) =>
+                          update(line.id, {
+                            pricingMode: event.target.value as
+                              "Hourly" | "Fixed",
+                          })
+                        }
+                      >
+                        <option value="Hourly">{t("Hourly")}</option>
+                        <option value="Fixed">{t("Fixed rate")}</option>
+                      </select>
+                    </Field>
+                  )}
                   <Field label={t(line.type === "Part" ? "Quantity" : "Hours")}>
                     <input
                       type="number"
                       step="0.01"
                       min="0.01"
                       required
-                      value={line.quantity}
+                      disabled={
+                        line.type === "Labor" && line.pricingMode === "Fixed"
+                      }
+                      value={
+                        line.type === "Labor"
+                          ? (line.hours ?? line.quantity)
+                          : line.quantity
+                      }
                       onChange={(event) =>
                         update(line.id, {
-                          quantity: Number(event.target.value),
+                          ...(line.type === "Labor"
+                            ? { hours: Number(event.target.value) }
+                            : { quantity: Number(event.target.value) }),
                         })
                       }
                     />
                   </Field>
                   <Field
                     label={t(
-                      line.type === "Part" ? "Unit price" : "Rate per hour",
+                      line.type === "Part"
+                        ? "Unit price"
+                        : line.pricingMode === "Fixed"
+                          ? "Fixed rate"
+                          : "Rate per hour",
                     )}
                   >
                     <input
@@ -195,7 +241,14 @@ function PackageEditor({
                       required
                       value={line.price}
                       onChange={(event) =>
-                        update(line.id, { price: Number(event.target.value) })
+                        update(
+                          line.id,
+                          line.type === "Labor"
+                            ? line.pricingMode === "Fixed"
+                              ? { fixedRate: Number(event.target.value) }
+                              : { rate: Number(event.target.value) }
+                            : { price: Number(event.target.value) },
+                        )
                       }
                     />
                   </Field>

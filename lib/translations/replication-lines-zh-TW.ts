@@ -1,0 +1,15 @@
+export const replicationLinesZhTW: Record<string, string> = {
+  "Labor type": "工資計價方式",
+  "Labor pricing mode {number}": "第 {number} 列工資計價方式",
+  Hourly: "按工時計價",
+  "Fixed rate": "固定金額",
+  "Line hourly rate {number}": "第 {number} 列工時費率",
+  "Line fixed rate {number}": "第 {number} 列固定金額",
+  "Line notes {number}": "第 {number} 列服務說明",
+  "Line tax source {number}": "第 {number} 列稅率來源",
+  "Document tax rate": "使用單據稅率",
+  "Custom tax rate": "自訂稅率",
+  "Enter valid line item details.": "請輸入有效的明細描述、單位與計價資料。",
+  "Choose a valid labor pricing mode.": "請選擇有效的工資計價方式。",
+  "Line item identifiers must be unique.": "明細識別碼不可重複。",
+};

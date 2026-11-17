@@ -105,3 +105,41 @@ npm run build
 本輪最終命令結果為 `npm test` 33 項通過、`tsc --noEmit --incremental false` 通過、應用程式 ESLint 通過，以及 `next build` 成功輸出 36 項靜態頁面／資源。`npm run lint` exit 0，93 項既有警告皆來自 `.agents/skills/impeccable` 工具檔案。
 
 免費工資的明確 0 元售價已驗證，Hourly／Fixed 明細計價共用規則，文件就地建檔、服務選取及跨頁草稿採同一套數量與價格。客戶百分比欄位以數值顯示，與貨幣欄位各自使用對應格式。
+
+
+## 2026-11-17 金額、版本與操作流程驗收
+
+本輪新增四組可重現回歸，與既有案例合計 67 項。
+
+| 測試檔 | 案例數 | 覆蓋 |
+| --- | --- | --- |
+| [document-lines-regression.test.ts](../tests/document-lines-regression.test.ts) | 11 | 5→0→5、免稅及自訂率、Hourly／Fixed、0 元工資、舊套裝、metadata、存回服務目錄及跨頁帶回 |
+| [document-output-regression.test.ts](../tests/document-output-regression.test.ts) | 7 | 寄送 CAS／去重／失敗原子性、應收一致、Description／Unit、自訂模板、其他建單入口及收據實際支付快照 |
+| [operations-regression.test.ts](../tests/operations-regression.test.ts) | 12 | bound processor、明確改綁、POS 前置與費用、三類文件的草稿 PO、重試／跨草稿衝突及工時精度 |
+| [remaining-interface-regression.test.ts](../tests/remaining-interface-regression.test.ts) | 4 | Dashboard 分頁與期間、預約清單／QR／取消狀態、付款資訊開關與檢查外觀快照 |
+
+瀏覽器使用 production 靜態輸出及獨立 Chromium context，時區 Asia/Taipei，桌面 1440×1000、手機 390×844。Browser plugin 不可用，使用 Playwright MCP。首次顯示繁中，並切換英文驗證新介面。
+
+| 正常操作入口 | 已觀察結果 |
+| --- | --- |
+| New Invoice → 工資列 | 文件稅率 5→0→5 後，應稅勾選保留且逐列稅率回 5。2 小時 × 1200，保存總額 2520。 |
+| 工資計價與 Save to Inventory | 時薪 0、工時 2、固定價 900，切換 Fixed 再回 Hourly 保留各值。存回目錄後 serviceId、說明、工時與兩種價格回到原草稿。 |
+| Estimate → Send → 舊編輯器儲存 | 寄送提升版本並保存 documentVersion。背景重寄後，舊編輯器進入比較，Load latest 取得 Sent 狀態。 |
+| New Job → Order Parts → Review → Create PO → Save | 採購先保存 sourceDraftId，正式保存後 documentId／workOrderId 回填，工單 Related records 可開啟該 PO。 |
+| 客戶 Invoices & Estimates 與 Account statement | 同客戶四份各 1000 的未付、沖銷、作廢、報價，表格原始總額 4000、應收合計 1000。Hub 與 Statement 同為 1000。 |
+| 明細與自訂模板 | 手動零件 Unit「瓶」及獨立說明出現在預設與自訂輸出。Hide declined 開啟時，預設隱藏暫緩列，自訂版面保留該列，unresolved 為空。 |
+| Pending 線上付款 | Stripe 費用快照 60，斷線後即使 Square 為主要服務商，處理回 409。編輯器明確改選 Square 後保存新政策 100，Process Online 收到 700、實際支付 800。 |
+| POS settings | 保存由店家承擔、繁中費用名稱與固定費 30。服務商未連線時，配對按鈕停用並提供設定入口。 |
+| 收據與 PDF | 收據模板顯示費用標籤及金額，Download receipt PDF 實際下載，文字擷取含繁中標籤、帳單及金額。PDF 與模板共用實際支付快照。 |
+| Time Sheet 只改備註 | 09:00:59.123–10:00:01.456、+08:00 的原時間字串保留，仍為 0.98 小時。 |
+| Dashboard View all | Purchases／Last Month 進入採購分頁及上月，Profit／Last Month 進入相同期間的 P&L。 |
+| Appointments list／QR | All 清單以車牌搜尋，保留 Cancelled／Online 列，輸入該 QR 值開啟取消預約詳情。日曆顯示 Online Canceled 圖例。 |
+| Booking 分享 | 展開 Embed on Website 後 Copy HTML Code 取得含目前來源的 iframe。QR srcDoc 含 PNG，測試替換 print 函式記錄一次列印呼叫。 |
+| Profile → Payment terms | 關閉顯示付款資訊後文字保存，預設模板付款資訊區塊移除。 |
+| Inspection Template → Save & Use Template | 本文 #28394a、橫幅 #dceeff、Logo 100px、公司字級 32px 保存至新檢查快照，輸出含相同樣式。 |
+| 舊資料升級 | 注入 Schema 11，重新載入成 12，已知舊預設 HTML 補入 Description 並提升模板版本，自訂 HTML 與寄送快照內容相同。 |
+| 手機與雙語 | 檢查工資列、預約清單與 Dashboard，390px 頁面保留可操作控制，表格使用區內捲動。 |
+
+應用程式 pageerror 為 0。測試版本衝突與斷線前置條件時，預期的 HTTP 409 可在瀏覽器 console 出現，相關操作有對應錯誤回饋。QR 列印驗證呼叫與內容，紙本輸出由瀏覽器及印表機執行。
+
+本輪命令結果為 `npm test` 67 項通過、TypeScript 通過、應用程式 ESLint 通過、`git diff --check` 通過，以及 Next.js 靜態建置輸出 36 項。完整 `npm run lint` exit 0，93 項既有警告皆來自 `.agents/skills/impeccable` 工具。API 目錄為 168 筆路由宣告、31 個 handler 檔案，19 份 docs 文件均由索引連結。

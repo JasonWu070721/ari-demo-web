@@ -68,6 +68,15 @@ export interface Vehicle {
 }
 
 export interface LineItem {
+  description?: string;
+  serviceId?: string;
+  pricingMode?: "Hourly" | "Fixed";
+  hours?: number;
+  rate?: number;
+  fixedRate?: number;
+  taxable?: boolean;
+  taxRateSource?: "Document" | "Custom";
+  customTaxRate?: number;
   packageId?: string;
   packageInstanceId?: string;
   packageName?: string;
@@ -115,11 +124,13 @@ export interface DocumentOptions {
   };
   emailSnapshot?: import("./templates").RenderedTemplate;
   sentAt?: string;
+  sendRequests?: { id: string; version: number; emailTemplateId: string }[];
   renderedSnapshot?: {
     html: string;
     templateId: string;
     templateVersion: number;
     generatedAt: string;
+    documentVersion?: number;
     unresolved: string[];
   };
 }

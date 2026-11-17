@@ -2,6 +2,10 @@
 
 import { useRef, useState } from "react";
 import { api } from "@/lib/api";
+import {
+  boundPaymentProvider,
+  onlineProcessors,
+} from "@/lib/payment-operations";
 import { paymentMethods } from "@/lib/replica";
 import { money } from "@/lib/format";
 import { netPaymentAmount, roundMoney } from "@/lib/payments";
@@ -21,6 +25,7 @@ export function PaymentEditor({
   const { db, reload, notify } = useWorkspace();
   const { t } = useI18n();
   const [method, setMethod] = useState(payment.method);
+  const [processor, setProcessor] = useState(boundPaymentProvider(payment));
   const [terminalId, setTerminalId] = useState(payment.terminalId || "");
   const [amount, setAmount] = useState(payment.amount);
   const [busy, setBusy] = useState(false);
@@ -55,6 +60,7 @@ export function PaymentEditor({
             amount,
             method,
             terminalId,
+            processor: method === "Online Payment" ? processor : undefined,
             createdAt: form.get("createdAt"),
             notes: form.get("notes"),
             checkNumber: form.get("checkNumber") || "",
@@ -139,6 +145,12 @@ export function PaymentEditor({
                 disabled={methodLocked}
                 onChange={(event) => {
                   setMethod(event.target.value as Payment["method"]);
+                  if (event.target.value === "Online Payment")
+                    setProcessor(
+                      payment.method === "Online Payment"
+                        ? boundPaymentProvider(payment)
+                        : String(db.replica.preferences.primaryProcessor || ""),
+                    );
                   setTerminalId("");
                 }}
               >
@@ -155,6 +167,39 @@ export function PaymentEditor({
                   ))}
               </select>
             </Field>
+            {method === "Online Payment" && payment.status === "Pending" && (
+              <Field label={t("Payment processor")}>
+                <select
+                  value={processor}
+                  required
+                  onChange={(event) => setProcessor(event.target.value)}
+                >
+                  <option value="">{t("Select…")}</option>
+                  {onlineProcessors
+                    .filter(
+                      (value) =>
+                        value === processor ||
+                        db.replica.preferences[`integration.${value}`] === true,
+                    )
+                    .map((value) => (
+                      <option key={value} value={value}>
+                        {value} ·{" "}
+                        {t(
+                          db.replica.preferences[`integration.${value}`] ===
+                            true
+                            ? "Connected"
+                            : "Disconnected",
+                        )}
+                      </option>
+                    ))}
+                </select>
+                <small>
+                  {t(
+                    "Selecting another processor recalculates fees using the current settings.",
+                  )}
+                </small>
+              </Field>
+            )}
             <Field label={t("Pay date")}>
               <input
                 name="createdAt"

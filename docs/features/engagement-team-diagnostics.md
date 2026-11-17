@@ -52,7 +52,7 @@ UI 位於 [marketing-workspace.tsx](../../components/marketing-workspace.tsx)，
 
 `/obd-scanner/` 提供示範裝置、連線狀態、即時 PID、故障碼、清除及保存紀錄。數值以固定邏輯模擬變動，選取結果可附加至文件草稿或建立工單。
 
-`/labor-guides/` 提供來源、車輛及服務查詢，選取工時後可建立工單／報價，或帶回目前草稿。新增工資會保留當時工時與價格，百分比折扣隨更新工料重算。My／Default Services 的介面細節仍列於 [已知缺口](../known-gaps.md)。
+`/labor-guides/` 提供來源、車輛及服務查詢，選取工時後可建立工單／報價，或帶回目前草稿。新增工資會保留當時工時與價格，百分比折扣隨更新工料重算。My／Default Services 的目錄與匯入流程見 [庫存文件](inventory-procurement.md)。
 
 ## 比較情境
 
@@ -65,3 +65,5 @@ CarMD 報告保存 vehicleId、vin、odometer、unit 及 section。切換車輛�
 Labor Guides 的 Reset／Clear 與車輛切換會重設 Parts 子介面的來源、選取、服務及轉入狀態。ProDemand 目錄及轉入要求設定中的示範帳戶連線，失敗時提供設定入口。
 
 Time Sheet 的 Current Service 以 invoiceId／workOrderId、laborItemId 或 customActivityId 完整配對。不同文件可使用相同的本地工料 ID，編輯工時時仍能選回正確文件與活動。Leads 提供 This Month、Last Month、This Year、Last Year 及 Custom 期間。
+
+Time Sheet 日期時間輸入保留秒與毫秒。僅修改 Notes 時保留原始時間字串及時區，避免進出時間截至分鐘造成工時變更。明確修改時間時依輸入值保存，工時報表使用同一紀錄重新計算。

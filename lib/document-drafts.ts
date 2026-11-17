@@ -1,3 +1,4 @@
+import { validateLineMetadata } from "./document-lines";
 import { discountAmount } from "./document-pricing";
 import type { Database, LineItem } from "./types";
 import type { DisclosureAnswer } from "./business-rules";
@@ -70,6 +71,7 @@ export function validateDraftValues(db: Database, values: DocumentDraftValues) {
     !Array.isArray(values.answers)
   )
     throw new Error("The document draft is invalid.");
+  for (const item of values.items) validateLineMetadata(item);
   if (values.odoUnit && !["km", "Miles", "Hours"].includes(values.odoUnit))
     throw new Error("Choose a valid odometer unit.");
   if (values.discountRule) discountAmount(values.items, values.discountRule);

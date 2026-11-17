@@ -33,6 +33,12 @@ flowchart LR
 | 持久草稿 | 使用者擁有權、內容快照、來源版本與跨頁回傳 | [document-drafts.ts](../lib/document-drafts.ts)、[document-draft-handlers.ts](../mocks/document-draft-handlers.ts) |
 | 資料庫 | 種子、遷移、讀寫與儲存模式 | [database.ts](../mocks/database.ts) |
 
+工料 metadata 與稅率來源集中於 [document-lines.ts](../lib/document-lines.ts)，正式 API 的型別與範圍驗證由 [editor-helpers.ts](../mocks/editor-helpers.ts) 共用。應收由 [payments.ts](../lib/payments.ts) 的 invoiceBalanceDue 計算。
+
+寄送流程在 [document-send.ts](../mocks/document-send.ts) 驗證版本及重試識別，於複本完成渲染後交給 handler 保存。採購草稿的 preflight／正式關聯回填由 [document-procurement.ts](../lib/document-procurement.ts) 與 draft commit 共用，與正式文件同一個寫入流程完成。
+
+Dashboard 明細網址與日期初始值集中於 [workspace-navigation.ts](../lib/workspace-navigation.ts)，預約清單及 QR 模擬查找使用 [appointment-list.ts](../lib/appointment-list.ts)。新功能沿用既有 SWR reload、MSW 寫入序列與瀏覽器資料庫。
+
 `setModal` 取代目前主要 modal。`inspect` 與 `create` 透過相同入口開啟詳情或新增流程。`reload` 重新驗證 Workspace 與相關 SWR 資料。跨頁工具先將表單存成草稿，再關閉原 modal 並導航，返回時以草稿 ID 還原。
 
 ## MSW 請求生命週期

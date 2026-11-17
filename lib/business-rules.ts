@@ -53,6 +53,7 @@ export const invoiceDisplayGroups = [
       showGroupNames: "Show group names",
       showGroupTotals: "Show group totals",
       showSignature: "Show customer signature",
+      showPaymentDetails: "Show payment details",
       showProfit: "Show profit",
     },
   },
@@ -172,6 +173,10 @@ export const businessDefaults = {
   inspectionFontSize: 13,
   inspectionHeaderColor: "#32583e",
   inspectionChecklistColor: "#f0f4ef",
+  inspectionTextColor: "#26372c",
+  inspectionBannerColor: "#f0f4ef",
+  inspectionLogoSize: 90,
+  inspectionCompanyFontSize: 27,
   inspectionDisclaimer: "檢查結果依本次車況紀錄，建議依技師說明安排維修。",
 };
 
@@ -312,9 +317,28 @@ export function validateBusinessPreferences(body: Record<string, unknown>) {
     "logoSize",
     "companyNameFontSize",
     "inspectionFontSize",
+    "inspectionLogoSize",
+    "inspectionCompanyFontSize",
   ])
     if (body[key] !== undefined && !finite(body[key]))
       throw new Error("Enter a valid non-negative number.");
+  for (const key of [
+    "inspectionHeaderColor",
+    "inspectionChecklistColor",
+    "inspectionTextColor",
+    "inspectionBannerColor",
+  ])
+    if (body[key] !== undefined && !/^#[0-9a-f]{6}$/i.test(String(body[key])))
+      throw new Error("Choose a valid color.");
+  for (const [key, min, max] of [
+    ["inspectionLogoSize", 30, 220],
+    ["inspectionCompanyFontSize", 14, 48],
+  ] as const)
+    if (
+      body[key] !== undefined &&
+      (Number(body[key]) < min || Number(body[key]) > max)
+    )
+      throw new Error("Choose a valid appearance size.");
   if (
     body.laborProfitMargin !== undefined &&
     Number(body.laborProfitMargin) > 100

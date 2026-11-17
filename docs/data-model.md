@@ -4,7 +4,7 @@
 
 ## 儲存與版本
 
-核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 11。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
+核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 12。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
 
 | 位置 | 名稱與用途 |
 | --- | --- |
@@ -27,7 +27,7 @@
 | Vehicle | customerId、車牌、VIN、規格、mileage、odoUnit、deferredNotes | CRM-04～05 |
 | WorkOrder | number、customerId、vehicleId、items、status、技師、優先度、日期、版本 | DOC-01～02 |
 | Invoice | kind `Invoice`／`Estimate`、number、total、paid、status、dueAt、version | DOC-03、PAY-02 |
-| LineItem | type `Part`／`Labor`、quantity、price、cost、partId、taxRate、declined | DOC-04～06 |
+| LineItem | type `Part`／`Labor`、name／description、quantity／price／cost、partId／serviceId、unit、pricingMode／hours／rate／fixedRate、taxable／taxRateSource／customTaxRate／taxRate、declined | DOC-04～06 |
 | Payment | invoiceId、amount、method、status、createdAt、requestId、transactionId、receiptId、退款、費用政策 feePolicy、checkNumber、cardLast4／cardBrand、version | PAY-01～05 |
 | Appointment | 客戶／車輛、日期時間、duration、技師、服務、狀態、關聯文件 | SCH-01～04 |
 | Part | SKU、名稱、類別、數量、最低量、售價、成本、供應商與倉位 | INV-01～06 |
@@ -94,3 +94,15 @@
 檢查模板保存 `appearance` JSON，包含字型、字級、兩個色彩、logo／banner 及聲明覆寫。檢查單保存生效時的 `appearanceSnapshot` 與 `templateVersion`。付款收據的 `revisions` 保存更正前版本、分攤與原因，當前分攤反映更正值，開立時店家及客戶資訊仍可追溯。
 
 回收桶到期日由 `deletedAt + 7 days` 計算，讀取及保存時清理到期記錄。[trash.ts](../lib/trash.ts) 為 UI 與 mock 共用的期限規則。
+
+## Schema 12 與相容處理
+
+已知舊預設文件模板補上獨立明細說明，預設收據補上手續費標籤與金額。升級比對完整預設 HTML，符合時提升模板版本，並更新已知預設 templateSnapshot。自訂 HTML 與 customLayout 依保存內容讀取，已寄送 renderedSnapshot／emailSnapshot 保存原內容。
+
+工料稅額與計價 metadata 於編輯及正式 API 讀取時正規化，舊明確 taxRate 0 保留免稅結果。Document 稅率跟隨整份文件，Custom 使用 customTaxRate。Hourly／Fixed 的有效 quantity／price 是金額計算來源，另一種模式的欄位供切換恢復。
+
+文件寄送增加 sendRequests，保存 requestId、版本及選取的郵件模板。renderedSnapshot.documentVersion 記錄寄送時文件版本，與 templateVersion 分別保存。發送前的 expectedVersion 會與正式文件比對。
+
+採購單的 sourceDraftId／sourceDocumentKind 保存草稿來源，正式提交回填 documentId／workOrderId 及客戶／車輛。Pending 付款保存 provider 與 feePolicy，POS 政策另有 label／paidByClient／percent／fixed。舊交易保留既有費用資料，明確改綁 Pending processor 時重新建立政策。
+
+檢查 appearance 及 appearanceSnapshot 新增 textColor、bannerColor、logoSize、companyFontSize。缺少欄位時由對應檢查偏好提供回退值。工時 Notes 編輯保留原始秒數、毫秒與時區。

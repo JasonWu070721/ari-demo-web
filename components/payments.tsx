@@ -6,14 +6,16 @@ import { PaymentInvoiceSelector } from "./payment-invoice-selector";
 import { PaymentReceipt, PaymentReceiptButton } from "./payment-receipt";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { readDateFilter } from "@/lib/workspace-navigation";
+import { paymentFeePolicy, feePolicyTotal } from "@/lib/payment-operations";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { localDate, money } from "@/lib/format";
 import { paymentMethods } from "@/lib/replica";
 import {
   canReceivePayment,
-  onlinePaymentFee,
   netPaymentAmount,
   roundMoney,
 } from "@/lib/payments";
@@ -68,15 +70,9 @@ export function PaymentForm({
   const total = roundMoney(
     Object.values(allocations).reduce((sum, amount) => sum + amount, 0),
   );
-  const fee =
-    method === "Online Payment"
-      ? onlinePaymentFee(db.replica.preferences, total).customerFee
-      : terminalId
-        ? roundMoney(
-            (total * Number(db.replica.preferences.posFeePercent || 0)) / 100 +
-              Number(db.replica.preferences.posFeeFixed || 0),
-          )
-        : 0;
+  const feePolicy = paymentFeePolicy(db, method, terminalId);
+  const processingFee = feePolicyTotal(feePolicy, total);
+  const fee = feePolicy.paidByClient ? processingFee : 0;
   if (receiptId) return <PaymentReceipt id={receiptId} onClose={onClose} />;
   return (
     <Dialog title="New payment" wide onClose={onClose}>
@@ -287,7 +283,13 @@ export function PaymentForm({
                 >
                   <option value="">{t("Manual card payment")}</option>
                   {db.replica.records.terminals
-                    .filter((row) => row.status === "Connected")
+                    .filter(
+                      (row) =>
+                        row.status === "Connected" &&
+                        db.replica.preferences[
+                          `integration.${row.provider}`
+                        ] === true,
+                    )
                     .map((row) => (
                       <option key={row.id} value={row.id}>
                         {String(row.name)} · {String(row.provider)}
@@ -319,8 +321,8 @@ export function PaymentForm({
               <dd>{money(total)}</dd>
             </div>
             <div>
-              <dt>{t("Processing fee")}</dt>
-              <dd>{money(fee)}</dd>
+              <dt>{feePolicy.label || t("Processing fee")}</dt>
+              <dd>{money(processingFee)}</dd>
             </div>
             <div>
               <dt>{t("Total charged")}</dt>
@@ -433,7 +435,10 @@ function PaymentTransaction({
               db.invoices.find((row) => row.id === payment.invoiceId)?.number,
             ],
             ["Amount", money(payment.amount)],
-            ["Processing fee", money(payment.processingFee || 0)],
+            [
+              payment.feePolicy?.label || "Processing fee",
+              money(payment.processingFee || 0),
+            ],
             ["Refunded amount", money(payment.refundedAmount || 0)],
             ["Net received", money(netPaymentAmount(payment))],
             ["Method", t(payment.method)],
@@ -624,6 +629,22 @@ function PaymentTransaction({
 }
 
 export function Payments() {
+  return (
+    <Suspense>
+      <PaymentsQuery />
+    </Suspense>
+  );
+}
+function PaymentsQuery() {
+  const query = useSearchParams();
+  const filter = readDateFilter(query);
+  return <PaymentsContent key={query.toString()} initialFilter={filter} />;
+}
+function PaymentsContent({
+  initialFilter,
+}: {
+  initialFilter: ReturnType<typeof readDateFilter>;
+}) {
   const { db, reload, notify } = useWorkspace();
   const { session } = useSession();
   const { t } = useI18n();
@@ -726,6 +747,9 @@ export function Payments() {
       )}
       <RecordGrid
         id="payments"
+        initialInterval={initialFilter.interval}
+        initialFrom={initialFilter.from}
+        initialTo={initialFilter.to}
         title="Payments"
         quickBooksResource="payments"
         onEdit={

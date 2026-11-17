@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- QR codes and uploaded images use browser-local data URLs. */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
@@ -19,6 +19,7 @@ import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
 import { Field, TableRegion } from "./ui";
 import { RecordFields, RecordForm } from "./record-form";
+import styles from "./operations.module.css";
 
 const panelTitles: Record<string, string> = {
   booking: "Online booking",
@@ -29,7 +30,7 @@ const panelTitles: Record<string, string> = {
 };
 export function BookingSettings({ panel }: { panel: string }) {
   const { db, reload, notify } = useWorkspace();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [config, setConfig] = useState(() =>
     structuredClone(bookingConfiguration(db)),
   );
@@ -58,13 +59,26 @@ export function BookingSettings({ panel }: { panel: string }) {
   const [dayOff, setDayOff] = useState(localDate());
   const [service, setService] = useState<DemoRecord | "new">();
   const [qr, setQr] = useState("");
+  const [readyPrintDocument, setReadyPrintDocument] = useState("");
+  const qrFrame = useRef<HTMLIFrameElement>(null);
   const bookingUrl =
     typeof window === "undefined" ? "" : `${window.location.origin}/booking/`;
+  const embedCode = `<iframe src="${bookingUrl}" title="Online booking" width="100%" height="900"></iframe>`;
+  const printDocument = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><title>${t("Online booking")}</title><style>body{font-family:Arial,sans-serif;text-align:center;padding:40px}img{display:block;width:280px;margin:24px auto}p{overflow-wrap:anywhere}</style></head><body><h1>${t("Online booking")}</h1><img src="${qr}" alt="${t("Booking QR code")}"><p>${bookingUrl}</p></body></html>`;
+  async function copy(value: string, message: string) {
+    setError("");
+    try {
+      await navigator.clipboard.writeText(value);
+      notify(message);
+    } catch {
+      setError("Could not copy the link or code.");
+    }
+  }
   useEffect(() => {
     if (panel !== "booking" || !bookingUrl) return;
     let cancelled = false;
     import("qrcode")
-      .then((module) => module.toDataURL(bookingUrl, { width: 180, margin: 1 }))
+      .then((module) => module.toDataURL(bookingUrl, { width: 512, margin: 2 }))
       .then((url) => {
         if (!cancelled) setQr(url);
       })
@@ -118,12 +132,7 @@ export function BookingSettings({ panel }: { panel: string }) {
             <button
               className="button small"
               type="button"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(bookingUrl)
-                  .then(() => notify("Booking link copied."))
-                  .catch(() => setError("Could not copy the link."))
-              }
+              onClick={() => void copy(bookingUrl, "Booking link copied.")}
             >
               {t("Copy Link")}
             </button>
@@ -138,14 +147,48 @@ export function BookingSettings({ panel }: { panel: string }) {
                 alt={t("Booking QR code")}
               />
             )}
+            <button
+              className="button small"
+              type="button"
+              disabled={!qr || readyPrintDocument !== printDocument}
+              onClick={() => {
+                const printable = qrFrame.current?.contentWindow;
+                if (!printable) return;
+                printable.focus();
+                printable.print();
+              }}
+            >
+              {t("Print QR Code")}
+            </button>
+            {qr && (
+              <iframe
+                ref={qrFrame}
+                className={styles.printFrame}
+                title={t("Booking QR code print preview")}
+                aria-hidden="true"
+                tabIndex={-1}
+                sandbox="allow-same-origin allow-modals"
+                srcDoc={printDocument}
+                onLoad={() => setReadyPrintDocument(printDocument)}
+              />
+            )}
           </details>
           <details>
             <summary>{t("Embed on Website")}</summary>
-            <code>{`<iframe src="${bookingUrl}" title="Online booking" width="100%" height="900"></iframe>`}</code>
+            <code>{embedCode}</code>
+            <button
+              className="button small"
+              type="button"
+              onClick={() => void copy(embedCode, "Booking embed code copied.")}
+            >
+              {t("Copy HTML Code")}
+            </button>
           </details>
           {!db.replica.preferences.smtpHost && (
             <p className="muted">
-              {t("Email booking confirmations and reminders use the demo notification queue.")}{" "}
+              {t(
+                "Email booking confirmations and reminders use the demo notification queue.",
+              )}{" "}
               <Link href="/settings/?panel=email">{t("Email Setup")}</Link>
             </p>
           )}

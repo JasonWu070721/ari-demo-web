@@ -15,6 +15,10 @@ export interface InspectionAppearance {
   fontSize: number;
   headerColor: string;
   checklistColor: string;
+  textColor: string;
+  bannerColor: string;
+  logoSize: number;
+  companyFontSize: number;
   showLogo: boolean;
   showBanner: boolean;
   disclaimerOverride: boolean;
@@ -25,6 +29,10 @@ export const defaultInspectionAppearance: InspectionAppearance = {
   fontSize: 13,
   headerColor: "#32583e",
   checklistColor: "#f0f4ef",
+  textColor: "#26372c",
+  bannerColor: "#f0f4ef",
+  logoSize: 90,
+  companyFontSize: 27,
   showLogo: true,
   showBanner: true,
   disclaimerOverride: false,
@@ -65,6 +73,30 @@ export function inspectionAppearance(
     checklistColor: color(
       data?.checklistColor ?? preferences.inspectionChecklistColor,
       defaultInspectionAppearance.checklistColor,
+    ),
+    textColor: color(
+      data?.textColor ?? preferences.inspectionTextColor,
+      defaultInspectionAppearance.textColor,
+    ),
+    bannerColor: color(
+      data?.bannerColor ?? preferences.inspectionBannerColor,
+      defaultInspectionAppearance.bannerColor,
+    ),
+    logoSize: Math.min(
+      220,
+      Math.max(
+        30,
+        Number(data?.logoSize ?? preferences.inspectionLogoSize) || 90,
+      ),
+    ),
+    companyFontSize: Math.min(
+      48,
+      Math.max(
+        14,
+        Number(
+          data?.companyFontSize ?? preferences.inspectionCompanyFontSize,
+        ) || 27,
+      ),
     ),
     showLogo: (data?.showLogo ?? preferences.inspectionLogo) !== false,
     showBanner: (data?.showBanner ?? preferences.inspectionBanner) !== false,

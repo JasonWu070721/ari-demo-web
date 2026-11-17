@@ -1,4 +1,5 @@
 import { vehicleOdometerUnit } from "./odometer";
+import { invoiceBalanceDue } from "./payments";
 import type { Database } from "./types";
 import type { DemoRecord } from "./replica";
 
@@ -87,7 +88,7 @@ export function exportSourceData(
           title: row.title,
           total: row.total,
           paid: row.paid,
-          balance: row.total - row.paid,
+          balance: invoiceBalanceDue(row),
         })),
       fields: [
         { key: "date", label: "Date" },
