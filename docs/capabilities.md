@@ -58,9 +58,9 @@
 
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
-| SCH-01 | 日／週／月行事曆 | 可操作 | `/appointments/`，日曆／獨立清單、QR 模擬查找、開啟或建立工單／報價／發票，跨入口共用單據 | [排程](features/scheduling-inspections-reminders.md) |
+| SCH-01 | 日／週／月行事曆 | 可操作 | `/appointments/`，跨日預約的起訖時間、時長與改期，日曆／獨立清單、QR 模擬查找，開啟或建立關聯工單／報價／發票 | [排程](features/scheduling-inspections-reminders.md#跨日預約與改期) |
 | SCH-02 | 線上預約設定 | 可操作 | 時段、店休、容量、服務／欄位／樣式及分享連結／HTML／QR 列印 | [排程](features/scheduling-inspections-reminders.md) |
-| SCH-03 | 車主預約 | 可操作 | `/booking/`，驗證容量，建立／關聯客戶、車輛、預約及 Lead | [排程](features/scheduling-inspections-reminders.md) |
+| SCH-03 | 車主預約 | 可操作 | `/booking/`，按跨日起訖驗證每個時段的剩餘容量，送出時再次核對，建立／關聯客戶、車輛、預約及 Lead | [排程](features/scheduling-inspections-reminders.md#跨日預約與改期) |
 | SCH-04 | 預約通知 | 可操作 | 確認／提醒排程、取消、重試、訊息及模板快照 | [排程](features/scheduling-inspections-reminders.md) |
 | INS-01 | 檢查模板與 DVI | 可操作 | `/inspections/`，分類、結果、照片、完整外觀快照、完成及模擬寄送 | [檢查](features/scheduling-inspections-reminders.md) |
 | INS-02 | 檢查與工料銜接 | 可操作 | 選取檢查附至草稿、診斷內容帶回、工單詳情開啟檢查 | [檢查](features/scheduling-inspections-reminders.md) |

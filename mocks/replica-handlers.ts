@@ -1,3 +1,9 @@
+import {
+  appointmentEnd,
+  occupiedIntervals,
+  peakOccupancy,
+  readAppointmentSchedule,
+} from "@/lib/appointment-time";
 import { readDocumentItems } from "./editor-helpers";
 import { normalizeReminder } from "@/lib/service-reminders";
 import { reconcileServiceNotifications } from "@/lib/notifications";
@@ -1235,10 +1241,7 @@ export const replicaHandlers = [
           if (existing) return HttpResponse.json(existing);
         }
         const data = readFields(db, appointmentFields, body);
-        if (data.endDate && String(data.endDate) < String(data.date))
-          return failure("End date must be on or after the start date.");
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(data.time)))
-          return failure("Use a time in HH:MM format.");
+        const schedule = readAppointmentSchedule(body);
         if (
           data.workOrderId &&
           !db.workOrders.some(
@@ -1251,6 +1254,7 @@ export const replicaHandlers = [
           return failure("Choose the job’s customer and vehicle.");
         const record = {
           ...data,
+          ...schedule,
           ...(body.requestId && body.workOrderId
             ? { operationRequestId: String(body.requestId) }
             : {}),
@@ -1435,16 +1439,24 @@ export const replicaHandlers = [
         body.archived !== undefined &&
         body.archived !== (current as WorkOrder).archived;
       if (resource === "appointments") {
+        const appointment = current as Database["appointments"][number];
+        if (
+          (body.expectedStart !== undefined &&
+            body.expectedStart !== `${appointment.date}T${appointment.time}`) ||
+          (body.expectedEnd !== undefined &&
+            body.expectedEnd !== appointmentEnd(appointment))
+        )
+          return failure(
+            "This appointment was rescheduled. Reopen it before saving.",
+            409,
+          );
         const data = readFields(
           db,
           appointmentFields,
           body,
           current as unknown as DemoRecord,
         );
-        if (data.endDate && String(data.endDate) < String(data.date))
-          return failure("End date must be on or after the start date.");
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(data.time)))
-          return failure("Use a time in HH:MM format.");
+        const schedule = readAppointmentSchedule(body, appointment);
         if (
           data.workOrderId &&
           !db.workOrders.some(
@@ -1455,7 +1467,9 @@ export const replicaHandlers = [
           )
         )
           return failure("Choose the job’s customer and vehicle.");
-        Object.assign(current, data, { updatedAt: new Date().toISOString() });
+        Object.assign(appointment, data, schedule, {
+          updatedAt: new Date().toISOString(),
+        });
         reconcileAppointmentNotifications(
           db,
           current as Database["appointments"][number],
@@ -2217,14 +2231,10 @@ export const replicaHandlers = [
       return failure(
         "Choose a time within working hours and outside the lunch break.",
       );
-    const overlaps = db.appointments.filter(
-      (a) =>
-        a.date === date &&
-        a.status !== "Cancelled" &&
-        minutes(a.time) < end &&
-        minutes(a.time) + a.duration > start,
-    );
-    if (overlaps.length >= Number(preferences.maxAppointments))
+    if (
+      peakOccupancy(occupiedIntervals(db.appointments, date), start, end) >=
+      Number(preferences.maxAppointments)
+    )
       return failure("This time slot is full. Choose another time.");
     if (
       preferences.bookingRequiredVehicle &&
@@ -2282,9 +2292,7 @@ export const replicaHandlers = [
       customerId,
       vehicleId,
       service: String(service.name),
-      date,
-      time,
-      duration,
+      ...readAppointmentSchedule({ date, time, duration }),
       technician: "",
       status: (preferences.bookingAutoConfirm
         ? "Confirmed"

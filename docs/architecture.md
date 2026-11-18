@@ -19,6 +19,8 @@ flowchart LR
   Sync --> Workspace
 ```
 
+[瀏覽器啟動程式](../mocks/browser.ts) 先向目前來源註冊 `/mockServiceWorker.js`，等待啟用並核對分頁的控制程式後，才掛載會傳送 API 請求的工作區。如果重新整理後仍由舊分頁持有註冊、目前頁面尚未受控，啟動程式會讓該分頁重新載入一次。此流程也適用於正式靜態輸出。
+
 [app/[section]/page.tsx](../app/[section]/page.tsx) 由 `modules` 產生靜態頁面，`dynamicParams = false`。模組導向集中在 [components/workspace-page.tsx](../components/workspace-page.tsx)，根頁面使用 Home。`/booking/` 與 `/client-portal/` 提供同網站內的車主端模擬流程。
 
 ## 狀態與資料邊界

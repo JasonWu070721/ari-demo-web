@@ -19,13 +19,15 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { localDate, shiftDate } from "@/lib/format";
-import { bookingConfiguration, timeMinutes } from "@/lib/booking";
+import { bookingConfiguration } from "@/lib/booking";
+import { clockTime, timeMinutes } from "@/lib/appointment-time";
 import type { Appointment } from "@/lib/types";
 import {
   appointmentCalendarState,
   appointmentCalendarStates,
   appointmentFromQr,
   appointmentListPeriods,
+  calendarAppointments,
 } from "@/lib/appointment-list";
 import { matchesDateFilter, readDateFilter } from "@/lib/workspace-navigation";
 import { Avatar, Badge, Dialog, EmptyState, Field, PageHeading } from "./ui";
@@ -119,49 +121,14 @@ function AppointmentsContent({
         ? days[6]
         : selected;
   const booking = bookingConfiguration(db);
-  const appointments = db.appointments
-    .flatMap((appointment) => {
-      if (
-        !booking.multiDayDisplay ||
-        !appointment.endDate ||
-        appointment.endDate <= appointment.date
-      )
-        return [appointment];
-      const first =
-        appointment.date > visibleStart ? appointment.date : visibleStart;
-      const last =
-        appointment.endDate < visibleEnd ? appointment.endDate : visibleEnd;
-      if (last < first) return [];
-      const span = Math.floor(
-        (Date.parse(last) - Date.parse(first)) / 86400000,
-      );
-      return Array.from({ length: span + 1 }, (_, index) => {
-        const date = shiftDate(first, index);
-        const day = booking.calendar.find(
-          (day) => day.day === new Date(`${date}T12:00:00`).getDay(),
-        );
-        return {
-          ...appointment,
-          date,
-          time:
-            date === appointment.date ? appointment.time : day?.from || "08:00",
-          duration:
-            date === appointment.date
-              ? appointment.duration
-              : Math.max(
-                  15,
-                  timeMinutes(day?.to || "18:00") -
-                    timeMinutes(day?.from || "08:00"),
-                ),
-        };
-      });
-    })
-    .filter(
-      (a) =>
-        a.date >= visibleStart &&
-        a.date <= visibleEnd &&
-        (technician === "All technicians" || a.technician === technician),
-    );
+  const appointments = calendarAppointments(
+    db.appointments,
+    visibleStart,
+    visibleEnd,
+    booking,
+  ).filter(
+    (a) => technician === "All technicians" || a.technician === technician,
+  );
   const agenda = appointments
     .filter((a) => a.date === selected)
     .sort((a, b) => a.time.localeCompare(b.time));
@@ -534,8 +501,8 @@ function AppointmentsContent({
                             onClick={() => inspect("appointment", a.id)}
                           >
                             <small>
-                              {a.time} ·{" "}
-                              {t("{count} min", { count: a.duration })}
+                              {a.time} –{" "}
+                              {clockTime(timeMinutes(a.time) + a.duration)}
                             </small>
                             <strong lang="zh-Hant">
                               {
@@ -562,7 +529,7 @@ function AppointmentsContent({
                     onClick={() => inspect("appointment", a.id)}
                   >
                     <span className="agenda-time">
-                      {a.time}
+                      {a.time} – {clockTime(timeMinutes(a.time) + a.duration)}
                       <small>{t("{count} min", { count: a.duration })}</small>
                     </span>
                     <Avatar

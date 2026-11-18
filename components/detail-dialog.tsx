@@ -15,6 +15,7 @@ import {
 import { vehicleOdometerUnit } from "@/lib/odometer";
 import { InventoryCostHistory } from "./inventory-cost-history";
 import { NotificationCenter } from "./notification-center";
+import { appointmentEnd, appointmentMinutes } from "@/lib/appointment-time";
 import { WorkOrderOperations } from "./work-order-operations";
 import {
   appointmentDocument,
@@ -1285,6 +1286,8 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
   const { db, inspect } = useWorkspace();
   const { session } = useSession();
   const order = appointmentWorkOrder(db, appointment);
+  const start = `${appointment.date}T${appointment.time}`;
+  const end = appointmentEnd(appointment);
   const canConvert =
     appointment.status !== "Cancelled" &&
     hasAccess(session, "Appointments", "Edit");
@@ -1311,8 +1314,7 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
             day: "numeric",
           })}
           <span>·</span>
-          {appointment.time} ·{" "}
-          {t("{count} minutes", { count: appointment.duration })}
+          <time dateTime={start}>{appointment.time}</time>
         </p>
         <RelatedCustomerVehicle
           customerId={appointment.customerId}
@@ -1323,16 +1325,18 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
             {t("Assigned technician")}
             <strong lang="zh-Hant">{appointment.technician}</strong>
           </span>
-          {appointment.endDate && (
-            <span>
-              {t("End date (multi-day)")}
-              <strong>{dateLabel(appointment.endDate)}</strong>
-            </span>
-          )}
           <span>
-            {t("Duration")}
+            {t("Appointment ends")}
             <strong>
-              {t("{count} minutes", { count: appointment.duration })}
+              <time dateTime={end}>
+                {dateLabel(end.slice(0, 10))} · {end.slice(11)}
+              </time>
+            </strong>
+          </span>
+          <span>
+            {t("Booking duration")}
+            <strong>
+              {t("{count} minutes", { count: appointmentMinutes(start, end) })}
             </strong>
           </span>
         </div>

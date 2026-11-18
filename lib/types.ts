@@ -214,6 +214,7 @@ export interface Appointment {
   time: string;
   duration: number;
   endDate?: string;
+  endTime?: string;
   serviceIds?: string[];
   bookingData?: string;
   requestId?: string;

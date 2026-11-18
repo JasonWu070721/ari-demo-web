@@ -14,6 +14,14 @@
 
 主要來源為 [appointments.tsx](../../components/appointments.tsx)、[booking.ts](../../lib/booking.ts)、[booking-handlers.ts](../../mocks/booking-handlers.ts) 及 [appointment-document-handlers.ts](../../mocks/appointment-document-handlers.ts)。
 
+## 跨日預約與改期
+
+從行事曆新增、由工單建立或重新開啟預約編輯時，填寫「預約開始日期與時間」及「預約結束日期與時間」。表單即時計算總時長，移動開始時間會平移原有時長，結束時間也可單獨修改。詳情會顯示完整的結束日期與時間。總時長計入跨夜的經過時間。
+
+例如週一 15:30 進廠、週二 10:00 交車，總時長為 18 小時 30 分鐘。店家營業時間若為 09:00 至 18:00，週曆分別顯示週一 15:30 至 18:00、週二 09:00 至 10:00。改到週二 11:00 交車後，容量為一的線上預約頁會開放 11:00 接續預約。車主若已選好舊時段，送出時會取得最新可用時段，可保留已填聯絡資料直接重選。取消預約會釋出容量。關閉多日顯示僅影響行事曆呈現，線上容量仍使用完整起訖。
+
+原站 `raw/deep/ninth-runtime-forms-c2.json` 的新增表單包含綁定開始及結束值的兩個日期時間欄位。`raw/deep/seventh-runtime-customer-workflows.json` 的編輯視窗亦列出起訖、時長及儲存編輯。上述跨日容量、顯示與衝突處理為此 Demo 可重現的規則。[時間計算](../../lib/appointment-time.ts) · [驗收步驟](../verification.md#跨日預約改期與接續預約)
+
 ## 線上預約設定與車主預約
 
 設定的 Online booking 提供以下連動項目。

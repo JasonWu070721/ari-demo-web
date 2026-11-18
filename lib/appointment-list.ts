@@ -1,4 +1,53 @@
 import type { Appointment } from "./types";
+import type { BookingConfiguration } from "./booking";
+import {
+  appointmentDayInterval,
+  appointmentEnd,
+  clockTime,
+  timeMinutes,
+} from "./appointment-time";
+import { shiftDate } from "./format";
+
+export function calendarAppointments(
+  appointments: Appointment[],
+  first: string,
+  last: string,
+  booking: BookingConfiguration,
+) {
+  return appointments.flatMap((appointment) => {
+    const end = appointmentEnd(appointment);
+    const endDate = end.slice(0, 10);
+    const lastVisible = booking.multiDayDisplay ? endDate : appointment.date;
+    const days: Appointment[] = [];
+    for (
+      let date = first > appointment.date ? first : appointment.date;
+      date <= last && date <= lastVisible;
+      date = shiftDate(date, 1)
+    ) {
+      const interval = appointmentDayInterval(appointment, date, end);
+      if (!interval) continue;
+      const day = booking.calendar.find(
+        (row) => row.day === new Date(`${date}T12:00:00`).getDay(),
+      );
+      const opening = timeMinutes(day?.from || "08:00");
+      const closing = timeMinutes(day?.to || "17:00");
+      // Clip continuations to shop hours while keeping explicit off-hours endpoints visible.
+      const start =
+        date !== appointment.date && interval.end > opening
+          ? opening
+          : interval.start;
+      const finish =
+        date !== endDate && interval.start < closing ? closing : interval.end;
+      days.push({
+        ...appointment,
+        date,
+        time: clockTime(start),
+        duration: finish - start,
+      });
+    }
+    return days;
+  });
+}
 
 export const appointmentListPeriods = [
   "Today",

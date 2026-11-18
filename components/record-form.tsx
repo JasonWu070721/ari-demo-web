@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- Editor previews display browser-local image data URLs. */
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { LoaderCircle, Save } from "lucide-react";
 import type { DemoRecord, RecordField, RecordValue } from "@/lib/replica";
 import {
@@ -336,6 +336,7 @@ export function RecordForm({
   initial,
   onSave,
   onClose,
+  children,
 }: {
   resource?: AssistResource | "parts";
   title: string;
@@ -343,6 +344,7 @@ export function RecordForm({
   initial?: Partial<DemoRecord>;
   onSave: (values: Record<string, RecordValue>) => Promise<unknown>;
   onClose: () => void;
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [values, setValues] = useState<Record<string, RecordValue>>(() =>
@@ -390,6 +392,7 @@ export function RecordForm({
       )}
       <form action="/api/v1/records" method="post" onSubmit={save}>
         <div className="dialog-body">
+          {children}
           <RecordFields
             fields={fields}
             values={values}

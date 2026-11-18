@@ -33,6 +33,7 @@ import { accountingView } from "@/lib/accounting";
 import { requestActor } from "./access";
 import { addActivity } from "@/lib/activity";
 import { bookingHandlers } from "./booking-handlers";
+import { readAppointmentSchedule } from "@/lib/appointment-time";
 import { appointmentDocumentHandlers } from "./appointment-document-handlers";
 import { reportHandlers } from "./report-handlers";
 import { createJobDocument, jobCardHandlers } from "./job-card-handlers";
@@ -552,18 +553,22 @@ export const handlers = [
       !validDate(body.date) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(text(body.time)) ||
       !text(body.service) ||
-      !positive(body.duration)
+      (body.endTime === undefined && !positive(body.duration))
     )
       return invalid("A service, valid date, time and duration are required.");
+    let schedule;
+    try {
+      schedule = readAppointmentSchedule(body);
+    } catch (error) {
+      return invalid((error as Error).message);
+    }
     const db = getDatabase();
     const appointment: Appointment = {
       id: id("appointment"),
       customerId: text(body.customerId),
       vehicleId: text(body.vehicleId),
       service: text(body.service),
-      date: text(body.date),
-      time: text(body.time),
-      duration: Number(body.duration),
+      ...schedule,
       technician: text(body.technician),
       notes: text(body.notes),
       status: "Confirmed",

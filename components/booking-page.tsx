@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import useSWR from "swr";
 import { CalendarCheck, Check } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { bookingConfiguration, type BookingField } from "@/lib/booking";
 import { localDate, money, shiftDate } from "@/lib/format";
 import type { Appointment } from "@/lib/types";
@@ -45,6 +45,7 @@ export function BookingPage() {
     data: availability,
     error: availabilityError,
     isLoading,
+    mutate: refreshAvailability,
   } = useSWR<{
     duration: number;
     total: number;
@@ -232,6 +233,10 @@ export function BookingPage() {
                     ? error.message
                     : "Could not save changes.",
                 );
+                if (error instanceof ApiError && error.status === 409) {
+                  setTime("");
+                  await refreshAvailability();
+                }
               } finally {
                 setBusy(false);
               }

@@ -9,6 +9,13 @@ import {
 } from "../mocks/database";
 import { localDate, shiftDate, orderTotal } from "../lib/format";
 import {
+  appointmentDayInterval,
+  appointmentEnd,
+  readAppointmentSchedule,
+} from "../lib/appointment-time";
+import { calendarAppointments } from "../lib/appointment-list";
+import { bookingConfiguration } from "../lib/booking";
+import {
   changeLineCustomer,
   changeLineTax,
   documentLineTax,
@@ -125,6 +132,173 @@ async function appointment() {
     201,
   );
 }
+
+test("an overnight shop appointment releases its exact last slot after rescheduling", async () => {
+  const db = getDatabase();
+  const vehicle = db.vehicles[0];
+  const config = bookingConfiguration(db);
+  await call("/booking/settings", "PATCH", {
+    expectedVersion: config.version,
+    configuration: { ...config, capacity: 1, slotMinutes: 30 },
+  });
+  const monday = shiftDate(localDate(), 28 + ((8 - new Date().getDay()) % 7));
+  const tuesday = shiftDate(monday, 1);
+  const row = await call<Appointment>(
+    "/editor/appointments",
+    "POST",
+    {
+      customerId: vehicle.customerId,
+      vehicleId: vehicle.id,
+      service: "變速箱跨日檢修",
+      date: monday,
+      time: "15:30",
+      endDate: tuesday,
+      endTime: "10:00",
+      duration: 15,
+      status: "Confirmed",
+      reminder: true,
+    },
+    201,
+  );
+  assert.equal(row.duration, 1110);
+  const calendar = () =>
+    calendarAppointments(
+      getDatabase().appointments.filter((a) => a.id === row.id),
+      monday,
+      tuesday,
+      config,
+    );
+  const lastDay = () => calendar().find((a) => a.date === tuesday)!;
+  assert.equal(
+    lastDay().duration,
+    600 -
+      Number(lastDay().time.slice(0, 2)) * 60 -
+      Number(lastDay().time.slice(3)),
+  );
+  const availability = async (date: string) =>
+    (
+      await call<{ slots: { time: string }[] }>(
+        `/booking/availability?date=${date}&serviceId=services-1`,
+      )
+    ).slots.map((slot) => slot.time);
+  assert.ok(!(await availability(tuesday)).includes("09:30"));
+  assert.ok((await availability(tuesday)).includes("10:00"));
+  assert.ok(!(await availability(monday)).includes("15:00"));
+  const editPath = "/editor/appointments/" + row.id;
+  const expected = {
+    expectedStart: monday + "T15:30",
+    expectedEnd: tuesday + "T10:00",
+  };
+  const revised = await call<Appointment>(editPath, "PATCH", {
+    ...expected,
+    endDate: tuesday,
+    endTime: "11:00",
+  });
+  assert.equal(revised.duration, 1170);
+  await call(editPath, "PATCH", { ...expected, endTime: "10:30" }, 409);
+  await call(editPath, "PATCH", { endDate: monday, endTime: "15:29" }, 422);
+  assert.equal(
+    lastDay().duration,
+    660 -
+      Number(lastDay().time.slice(0, 2)) * 60 -
+      Number(lastDay().time.slice(3)),
+  );
+  assert.ok(!(await availability(tuesday)).includes("10:00"));
+  assert.ok((await availability(tuesday)).includes("11:00"));
+  const request = {
+    requestId: crypto.randomUUID(),
+    name: "黃雅婷",
+    phone: "0912000817",
+    make: "示範汽車",
+    model: "旅行車",
+    plate: "測試八一七",
+    date: tuesday,
+    time: "10:00",
+    serviceIds: ["services-1"],
+  };
+  await call("/booking", "POST", request, 409);
+  assert.ok(!getDatabase().customers.some((customer) => customer.phone === request.phone));
+  const nextBooking = { ...request, time: "11:00" };
+  const accepted = await call<Appointment>("/booking", "POST", nextBooking, 201);
+  assert.equal(accepted.endTime, "12:00");
+  assert.equal((await call<Appointment>("/booking", "POST", nextBooking)).id, accepted.id);
+  assert.equal(
+    getDatabase().appointments.filter((a) => a.id === row.id).length,
+    1,
+  );
+  await call("/appointments/" + row.id, "PATCH", { status: "Cancelled" });
+  assert.ok((await availability(tuesday)).includes("10:00"));
+});
+
+test("legacy duration, midnight and calendar display preserve appointment boundaries", async () => {
+  const db = getDatabase();
+  const config = bookingConfiguration(db);
+  const old = {
+    ...db.appointments[0],
+    date: "2026-12-07",
+    time: "15:30",
+    endDate: "2026-12-08",
+    endTime: undefined,
+    duration: 60,
+  };
+  assert.equal(appointmentEnd(old), "2026-12-08T16:30");
+  assert.deepEqual(appointmentDayInterval(old, "2026-12-08"), {
+    start: 0,
+    end: 990,
+  });
+  const canonical = readAppointmentSchedule({}, old);
+  assert.equal(canonical.duration, 1500);
+  assert.equal(appointmentEnd(canonical), appointmentEnd(old));
+  const midnight = {
+    ...old,
+    ...readAppointmentSchedule({ date: old.date, time: "23:30", duration: 30 }),
+  };
+  assert.equal(appointmentEnd(midnight), "2026-12-08T00:00");
+  assert.equal(appointmentDayInterval(midnight, "2026-12-08"), undefined);
+  const days = calendarAppointments([midnight], old.date, old.endDate, config);
+  assert.deepEqual(
+    days.map((a) => [a.date, a.time, a.duration]),
+    [[old.date, "23:30", 30]],
+  );
+  assert.equal(
+    calendarAppointments([old], old.date, old.endDate, {
+      ...config,
+      multiDayDisplay: false,
+    }).length,
+    1,
+  );
+  assert.throws(() =>
+    readAppointmentSchedule({
+      date: "2026-02-30",
+      time: "12:00",
+      duration: 30,
+    }),
+  );
+  assert.throws(() =>
+    readAppointmentSchedule({
+      date: old.date,
+      time: "12:00",
+      endTime: "12:00",
+    }),
+  );
+  const vehicle = db.vehicles[0];
+  const direct = await call<Appointment>(
+    "/appointments",
+    "POST",
+    {
+      customerId: vehicle.customerId,
+      vehicleId: vehicle.id,
+      service: "夜間檢修",
+      date: old.date,
+      time: "23:30",
+      endDate: old.endDate,
+      endTime: "01:00",
+    },
+    201,
+  );
+  assert.equal(direct.duration, 90);
+  assert.equal(direct.endTime, "01:00");
+});
 
 test("appointment and job card share the same invoice and preserve the job's terms", async () => {
   const booking = await appointment();

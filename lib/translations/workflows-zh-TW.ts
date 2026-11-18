@@ -1,4 +1,15 @@
 export const workflowsZhTW: Record<string, string> = {
+  "Appointment starts": "預約開始日期與時間",
+  "Appointment ends": "預約結束日期與時間",
+  "Booking duration": "預約時長",
+  "Booking duration · {hours} hr {minutes} min":
+    "預約時長 · {hours} 小時 {minutes} 分鐘",
+  "Choose an end date and time after the start.":
+    "請選擇晚於開始時間的結束日期與時間。",
+  "Enter a positive appointment duration in minutes.":
+    "請輸入大於零的整數分鐘數。",
+  "This appointment was rescheduled. Reopen it before saving.":
+    "此預約已改期，請重新開啟後再儲存。",
   text: "單行文字",
   email: "電子郵件",
   tel: "電話",

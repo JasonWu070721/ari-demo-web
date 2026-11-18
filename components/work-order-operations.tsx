@@ -21,17 +21,13 @@ import { localDate, money } from "@/lib/format";
 import { escapeHtml } from "@/lib/templates";
 import { TemplateFrame } from "./template-preview";
 import { jobAppointments, jobDocuments, purchaseLines } from "@/lib/job-cards";
-import {
-  resources,
-  appointmentFields,
-  type DemoRecord,
-  type RecordValue,
-} from "@/lib/replica";
+import { resources, type DemoRecord, type RecordValue } from "@/lib/replica";
 import type { Invoice, WorkOrder } from "@/lib/types";
 import { hasAccess } from "@/lib/session";
 import { useWorkspace } from "./workspace-provider";
 import { useSession } from "./session-provider";
 import { useI18n } from "./i18n-provider";
+import { AppointmentForm } from "./appointment-form";
 import { Badge, Dialog, Field, TableRegion } from "./ui";
 import { RecordGrid, type GridColumn } from "./record-grid";
 import { RecordForm } from "./record-form";
@@ -1062,9 +1058,8 @@ export function WorkOrderOperations({
         />
       )}
       {dialog === "appointment" && (
-        <RecordForm
+        <AppointmentForm
           title="Create appointment"
-          fields={appointmentFields}
           initial={{
             customerId: order.customerId,
             vehicleId: order.vehicleId,

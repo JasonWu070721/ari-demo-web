@@ -30,10 +30,10 @@
 
 | Method | Path | 實作來源 |
 | --- | --- | --- |
-| GET | `/booking/settings` | [booking-handlers.ts L29](../mocks/booking-handlers.ts) |
-| PATCH | `/booking/settings` | [booking-handlers.ts L32](../mocks/booking-handlers.ts) |
-| GET | `/booking/availability` | [booking-handlers.ts L131](../mocks/booking-handlers.ts) |
-| POST | `/booking` | [booking-handlers.ts L153](../mocks/booking-handlers.ts) |
+| GET | `/booking/settings` | [booking-handlers.ts L30](../mocks/booking-handlers.ts) |
+| PATCH | `/booking/settings` | [booking-handlers.ts L33](../mocks/booking-handlers.ts) |
+| GET | `/booking/availability` | [booking-handlers.ts L132](../mocks/booking-handlers.ts) |
+| POST | `/booking` | [booking-handlers.ts L154](../mocks/booking-handlers.ts) |
 
 ## campaign-handlers.ts
 
@@ -131,8 +131,8 @@
 | POST | `/estimates` | [handlers.ts L309](../mocks/handlers.ts) |
 | POST | `/invoices/:id/convert` | [handlers.ts L344](../mocks/handlers.ts) |
 | POST | `/invoices/:id/payments` | [handlers.ts L383](../mocks/handlers.ts) |
-| POST | `/appointments` | [handlers.ts L512](../mocks/handlers.ts) |
-| PATCH | `/appointments/:id` | [handlers.ts L541](../mocks/handlers.ts) |
+| POST | `/appointments` | [handlers.ts L547](../mocks/handlers.ts) |
+| PATCH | `/appointments/:id` | [handlers.ts L580](../mocks/handlers.ts) |
 | POST | `/parts` | [handlers.ts L566](../mocks/handlers.ts) |
 | PATCH | `/parts/:id` | [handlers.ts L599](../mocks/handlers.ts) |
 | PATCH | `/settings` | [handlers.ts L611](../mocks/handlers.ts) |
@@ -252,8 +252,8 @@
 | POST | `/records/:resource` | [replica-handlers.ts L676](../mocks/replica-handlers.ts) |
 | PATCH | `/records/:resource/:id` | [replica-handlers.ts L823](../mocks/replica-handlers.ts) |
 | POST | `/records/:resource/:id/actions` | [replica-handlers.ts L990](../mocks/replica-handlers.ts) |
-| POST | `/editor/:resource` | [replica-handlers.ts L1206](../mocks/replica-handlers.ts) |
-| PATCH | `/editor/:resource/:id` | [replica-handlers.ts L1379](../mocks/replica-handlers.ts) |
+| POST | `/editor/:resource` | [replica-handlers.ts L1228](../mocks/replica-handlers.ts) |
+| PATCH | `/editor/:resource/:id` | [replica-handlers.ts L1399](../mocks/replica-handlers.ts) |
 | POST | `/delete-records` | [replica-handlers.ts L1568](../mocks/replica-handlers.ts) |
 | PATCH | `/preferences` | [replica-handlers.ts L1685](../mocks/replica-handlers.ts) |
 | POST | `/email/test` | [replica-handlers.ts L1786](../mocks/replica-handlers.ts) |
@@ -268,7 +268,7 @@
 | GET | `/vehicle-info/:id` | [replica-handlers.ts L2087](../mocks/replica-handlers.ts) |
 | POST | `/labor-guides/assist` | [replica-handlers.ts L2106](../mocks/replica-handlers.ts) |
 | POST | `/labor-guides/work-order` | [replica-handlers.ts L2122](../mocks/replica-handlers.ts) |
-| POST | `/booking` | [replica-handlers.ts L2160](../mocks/replica-handlers.ts) |
+| POST | `/booking` | [replica-handlers.ts L2190](../mocks/replica-handlers.ts) |
 
 ## report-handlers.ts
 

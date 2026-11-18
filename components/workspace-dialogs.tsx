@@ -30,7 +30,8 @@ import { CreateDialog } from "./create-dialog";
 import { DetailDialog } from "./detail-dialog";
 import { DocumentEditor } from "./document-editor";
 import { RecordForm } from "./record-form";
-import { appointmentFields, coreFields, type DemoRecord } from "@/lib/replica";
+import { AppointmentForm } from "./appointment-form";
+import { coreFields, type DemoRecord } from "@/lib/replica";
 
 function SearchDialog() {
   const { t } = useI18n();
@@ -370,15 +371,11 @@ export function WorkspaceDialogs() {
     );
   if (modal.type === "appointment")
     return (
-      <RecordForm
+      <AppointmentForm
         key={modal.id ?? "new-appointment"}
         title={t(modal.id ? "Edit appointment" : "New appointment")}
-        fields={appointmentFields}
         initial={
-          (db.appointments.find(
-            (a) => a.id === modal.id,
-          ) as unknown as DemoRecord) ||
-          (modal.initial ? { id: "", ...modal.initial } : undefined)
+          db.appointments.find((a) => a.id === modal.id) || modal.initial
         }
         onClose={() => setModal(null)}
         onSave={async (values) => {

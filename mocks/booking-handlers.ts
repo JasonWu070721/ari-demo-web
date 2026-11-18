@@ -1,3 +1,4 @@
+import { readAppointmentSchedule } from "@/lib/appointment-time";
 import { normalizeOdometerUnit } from "@/lib/odometer";
 import { captureNotificationTemplates } from "@/lib/notifications";
 import { recordLeadEvent } from "@/lib/leads";
@@ -274,9 +275,11 @@ export const bookingHandlers = [
           .filter(Boolean)
           .join("、"),
         serviceIds,
-        date,
-        time,
-        duration: selection.duration,
+        ...readAppointmentSchedule({
+          date,
+          time,
+          duration: selection.duration,
+        }),
         technician: "",
         status: preferences.bookingAutoConfirm ? "Confirmed" : "Unconfirmed",
         confirmed: preferences.bookingAutoConfirm === true,

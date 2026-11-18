@@ -15,6 +15,7 @@
 | 付款 | 完整帳單 selector、既有付款修正、支票／卡資料、交易操作、收據修訂 | [付款](features/payments-accounting.md) |
 | 分析及共用工具 | 月圖表、利潤分項、Excel、批次 QuickBooks、500 筆匯入、7 天回收期限及清空 | [分析](features/dashboard-reports.md)、[設定](features/settings-templates.md) |
 | 檢查及互動 | 專用模板外觀、聲明覆寫、相機／圖庫、Leads 月／年期間 | [排程與檢查](features/scheduling-inspections-reminders.md)、[互動](features/engagement-team-diagnostics.md) |
+| 跨日預約 | 櫃台可輸入確切的開始與結束日期時間、調整交車時間。行事曆與車主可預約時段使用相同區間 | [跨日預約與改期](features/scheduling-inspections-reminders.md#跨日預約與改期) |
 
 ## 仍需原站證據與驗收的範圍
 
@@ -24,7 +25,7 @@
 | 像素級介面 | 本地研究主要為文字、JSON 及 accessibility snapshot。相同 ARI 版本的桌面／手機截圖可用於逐項核對字型、間距、圖示、Kendo widget 及局部工具列排列。 |
 | 原站提交後行為 | 部分研究操作只安全開啟表單與選單。預約轉單後的精確計價、重複開立與改綁規則，以及 provider 回應仍須可重現的原站 runtime 證據。 |
 | 地區與 provider 深層設定 | 現有示範整合、POS、付款連接及測試已可操作，原站各國家／地區專有欄位與帳戶細節仍可逐頁比對。 |
-| 預約視覺細節 | 日／週／月、獨立清單、期間與搜尋、QR 模擬查找、取消狀態及分享控制已提供。原站 Scheduler widget 的精確尺寸、拖曳效果及裝置掃描流程仍可用同版本畫面逐項驗收。 |
+| 預約排程 | 原站表單可查到起訖日期時間及 Booking Duration。原站跨夜是否扣除休息時間、相接時段的容量判定、櫃台超額改期與衝突提示仍待實際提交驗證。Scheduler 拖曳與裝置掃描細節也待驗證。 |
 | 裝置矩陣 | 本輪驗收涵蓋 Chromium 桌面與手機尺寸。原生相機選擇器依裝置提供，其他瀏覽器與裝置的互動需各自驗收。 |
 
 ## Demo 執行邊界

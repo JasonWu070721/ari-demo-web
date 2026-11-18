@@ -4,6 +4,8 @@
 
 從工單請求訂金、在車主入口付款，再回櫃台結清尾款的操作與原站證據，見 [訂金到尾款](features/payments-accounting.md#訂金到尾款)。
 
+櫃台安排跨日維修、調整交車時間，以及車主預約接續時段的操作，見 [跨日預約與改期](features/scheduling-inspections-reminders.md#跨日預約與改期)。
+
 ## 按工作目的閱讀
 
 | 工作目的 | 閱讀順序 |

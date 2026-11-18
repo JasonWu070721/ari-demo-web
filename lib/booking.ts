@@ -1,5 +1,12 @@
 import type { Database } from "./types";
 import { localDate } from "./format";
+import {
+  clockTime,
+  occupiedIntervals,
+  peakOccupancy,
+  timeMinutes,
+} from "./appointment-time";
+export { timeMinutes } from "./appointment-time";
 
 export const bookingVehicleTypes = [
   "Passenger Car",
@@ -166,11 +173,6 @@ export function validBookingDate(value: unknown): value is string {
     new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
   );
 }
-export function timeMinutes(value: string) {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return NaN;
-  const [hours, minutes] = value.split(":").map(Number);
-  return hours * 60 + minutes;
-}
 export function validateBookingConfiguration(
   config: BookingConfiguration,
   db: Database,
@@ -327,13 +329,14 @@ export function bookingAvailability(
   const slots: { time: string; remaining: number }[] = [];
   if (!day.open || config.daysOff.includes(date) || date < localDate())
     return { ...selection, slots };
+  const occupied = occupiedIntervals(db.appointments, date);
   for (
     let start = timeMinutes(day.from);
     start + selection.duration <= timeMinutes(day.to);
     start += config.slotMinutes
   ) {
     const end = start + selection.duration;
-    const time = `${String(Math.floor(start / 60)).padStart(2, "0")}:${String(start % 60).padStart(2, "0")}`;
+    const time = clockTime(start);
     if (
       (day.lunchFrom &&
         start < timeMinutes(day.lunchTo) &&
@@ -342,41 +345,7 @@ export function bookingAvailability(
         Date.now() + config.advanceHours * 3600000
     )
       continue;
-    // Check every existing overlap boundary, so consecutive bookings do not consume capacity twice.
-    const overlaps = db.appointments.filter(
-      (appointment) =>
-        appointment.date <= date &&
-        (appointment.endDate || appointment.date) >= date &&
-        appointment.status !== "Cancelled",
-    );
-    const intervals = overlaps
-      .map((appointment) => ({
-        start:
-          appointment.date === date
-            ? timeMinutes(appointment.time)
-            : timeMinutes(day.from),
-        end:
-          (appointment.endDate || appointment.date) === date
-            ? timeMinutes(appointment.time) + appointment.duration
-            : timeMinutes(day.to),
-      }))
-      .filter(
-        (appointment) => appointment.start < end && appointment.end > start,
-      );
-    const boundaries = [
-      start,
-      ...intervals.map((appointment) => Math.max(start, appointment.start)),
-    ];
-    const peak = Math.max(
-      0,
-      ...boundaries.map(
-        (point) =>
-          intervals.filter(
-            (appointment) =>
-              appointment.start <= point && appointment.end > point,
-          ).length,
-      ),
-    );
+    const peak = peakOccupancy(occupied, start, end);
     if (peak < config.capacity)
       slots.push({ time, remaining: config.capacity - peak });
   }

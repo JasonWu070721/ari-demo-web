@@ -29,12 +29,14 @@
 | Invoice | kind `Invoice`／`Estimate`、number、total、paid、status、dueAt、version | DOC-03、PAY-02 |
 | LineItem | type `Part`／`Labor`、name／description、quantity／price／cost、partId／serviceId、unit、pricingMode／hours／rate／fixedRate、taxable／taxRateSource／customTaxRate／taxRate、declined | DOC-04～06 |
 | Payment | invoiceId、amount、method、status、createdAt、requestId、transactionId、receiptId、退款、費用政策 feePolicy、checkNumber、cardLast4／cardBrand、version | PAY-01～05 |
-| Appointment | 客戶／車輛、日期時間、duration、技師、服務、狀態、關聯文件 | SCH-01～04 |
+| Appointment | 客戶／車輛、開始與結束日期時間、總分鐘數、技師、服務、狀態、關聯文件 | SCH-01～04 |
 | Part | SKU、名稱、類別、數量、最低量、售價、成本、供應商與倉位 | INV-01～06 |
 
 `DocumentOptions` 共用折扣規則、稅額、其他費用、模板、政策、揭露回答、簽名、里程、檢查 ID、文件日期與 PO 編號。
 
 預約以 `workOrderId` 關聯工單。由預約開立的單據保存 `appointmentId`，有工單時也保存 `workOrderId`。工單晚於單據建立時，補上相同客戶與車輛的 `workOrderId` 並提升單據版本。較早的單據可透過有效的預約與工單關聯查找。已開立的歷史單據保留供帳務核對。
+
+預約以店家當地日期與時鐘儲存 `date`、`time`、`endDate`、`endTime`，`duration` 為兩端相距的整數分鐘數。Schema 13 舊紀錄缺少 `endTime` 時，以既有結束日期（空值則取開始日期）的開始鐘點加上舊時長，推得結束時間。讀取不需重設資料，編輯儲存後會寫入完整起訖。
 
 ## 擴充模型
 

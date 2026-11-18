@@ -19,8 +19,8 @@ export default function BrowserWorkspace({
     let mounted = true;
     const boot = async () => {
       const { startMockWorker } = await import("@/mocks/browser");
-      await startMockWorker();
-      if (mounted) setReady(true);
+      const controlled = await startMockWorker();
+      if (mounted && controlled) setReady(true);
     };
     boot().catch(() => {
       if (mounted) setError(true);

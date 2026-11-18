@@ -1377,23 +1377,6 @@ export const appointmentFields: RecordField[] = [
   customer,
   vehicle,
   { key: "service", label: "Service", required: true },
-  { key: "date", label: "Date", type: "date", required: true },
-  { key: "endDate", label: "End date (multi-day)", type: "date" },
-  {
-    key: "time",
-    label: "Time",
-    type: "time",
-    required: true,
-    default: "09:00",
-  },
-  {
-    key: "duration",
-    label: "Duration (minutes)",
-    type: "number",
-    min: 15,
-    default: 60,
-    required: true,
-  },
   { key: "technician", label: "Technician" },
   status(["Unconfirmed", "Confirmed", "Checked in", "Completed", "Cancelled"]),
   {
