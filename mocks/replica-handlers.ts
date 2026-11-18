@@ -74,12 +74,7 @@ import { inspectionResults, legacyInspectionNames } from "@/lib/inspections";
 import { asTemplate, textToHtml } from "@/lib/templates";
 import { renderTemplate } from "@/lib/template-renderer";
 import { prepareDocumentSend } from "./document-send";
-import {
-  documentLineTax,
-  normalizeDocumentLine,
-  serviceDocumentLine,
-} from "@/lib/document-lines";
-import { defaultLaborPrice } from "@/lib/business-rules";
+import { serviceDocumentLine } from "@/lib/document-lines";
 import { workflow } from "@/lib/workflow";
 import { preferencePanels } from "@/lib/settings";
 
@@ -503,14 +498,13 @@ export function jobDocumentBody(
   db: Database,
   order: WorkOrder,
   kind: "Invoice" | "Estimate",
-  number: string,
 ) {
   return documentBody(
     db,
     {
       ...order,
       kind,
-      number,
+      number: "",
       templateId:
         db.replica.records.templates.find(
           (row) => row.channel === "Document" && row.type === kind,
@@ -1435,6 +1429,16 @@ export const replicaHandlers = [
           return failure("End date must be on or after the start date.");
         if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(data.time)))
           return failure("Use a time in HH:MM format.");
+        if (
+          data.workOrderId &&
+          !db.workOrders.some(
+            (order) =>
+              order.id === data.workOrderId &&
+              order.customerId === data.customerId &&
+              order.vehicleId === data.vehicleId,
+          )
+        )
+          return failure("Choose the job’s customer and vehicle.");
         Object.assign(current, data, { updatedAt: new Date().toISOString() });
         reconcileAppointmentNotifications(
           db,
@@ -2153,60 +2157,6 @@ export const replicaHandlers = [
     saveDatabase(db);
     return HttpResponse.json(record, { status: 201 });
   }),
-  http.post(
-    `${base}/appointments/:id/document`,
-    async ({ params, request }) => {
-      const db = getDatabase();
-      const appointment = db.appointments.find((a) => a.id === params.id);
-      const { kind } = (await request.json()) as { kind: string };
-      if (!appointment || !["Invoice", "Estimate"].includes(kind))
-        return failure("Appointment not found.", 404);
-      const existing = db.invoices.find(
-        (i) => i.appointmentId === appointment.id && i.kind === kind,
-      );
-      if (existing) return HttpResponse.json(existing);
-      const taxRate = Number(db.replica.preferences.taxRate || 0);
-      const items = [
-        normalizeDocumentLine(
-          {
-            id: newId("item"),
-            name: appointment.service,
-            description: appointment.notes || "",
-            type: "Labor",
-            quantity: 1,
-            price: defaultLaborPrice(db, appointment.customerId),
-            pricingMode:
-              db.replica.preferences.laborRateFixed === true
-                ? "Fixed"
-                : "Hourly",
-            ...documentLineTax(db, "Labor", appointment.customerId),
-          },
-          taxRate,
-        ),
-      ];
-      const invoice: Invoice = {
-        id: newId("invoice"),
-        number: nextDocumentNumber(db, kind),
-        kind: kind as Invoice["kind"],
-        customerId: appointment.customerId,
-        vehicleId: appointment.vehicleId,
-        appointmentId: appointment.id,
-        title: appointment.service,
-        status: kind === "Estimate" ? "Draft" : "Unpaid",
-        taxRate,
-        total: orderTotal(items, { taxRate }),
-        taxBreakdown: snapshotTaxBreakdown(db, items, { taxRate }),
-        paid: 0,
-        createdAt: localDate(),
-        dueAt: shiftDate(localDate(), 7),
-        items,
-      };
-      db.invoices.unshift(invoice);
-      recordLog(db, "Created", kind);
-      saveDatabase(db);
-      return HttpResponse.json(invoice, { status: 201 });
-    },
-  ),
   http.post(`${base}/booking`, async ({ request }) => {
     await delay(240);
     const db = getDatabase();

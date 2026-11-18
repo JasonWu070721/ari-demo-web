@@ -16,6 +16,12 @@ import { vehicleOdometerUnit } from "@/lib/odometer";
 import { InventoryCostHistory } from "./inventory-cost-history";
 import { NotificationCenter } from "./notification-center";
 import { WorkOrderOperations } from "./work-order-operations";
+import {
+  appointmentDocument,
+  appointmentInvoiceForEstimate,
+  appointmentWorkOrder,
+  jobDocuments,
+} from "@/lib/job-cards";
 import { workflow, columnForOrder, workOrderStatuses } from "@/lib/workflow";
 
 import Link from "next/link";
@@ -234,12 +240,15 @@ function RelatedCustomerVehicle({
 function WorkOrderDetail({ order }: { order: WorkOrder }) {
   const { dateLabel, t } = useI18n();
   const { db, inspect } = useWorkspace();
+  const { session } = useSession();
   const action = useAction();
   const [status, setStatus] = useState(order.status);
   const [openedStatus, setOpenedStatus] = useState(order.status);
-  const invoice = db.invoices.find(
-    (i) => i.kind === "Invoice" && i.workOrderId === order.id,
-  );
+  const invoice = jobDocuments(db, order).find((row) => row.kind === "Invoice");
+  const canOpenInvoice = invoice
+    ? hasAccess(session, "Invoices")
+    : hasAccess(session, "Work orders", "Edit") &&
+      hasAccess(session, "Invoices", "Create");
   async function invoiceAction() {
     if (invoice) return inspect("invoice", invoice.id);
     const result = await action.run<Invoice>(
@@ -370,24 +379,29 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           target={{ kind: "WorkOrder", id: order.id, formType: "Gate Pass" }}
           label="Gate Pass"
         />
-        <span className="muted">
-          {invoice
-            ? t("Invoice linked to this job")
-            : t("Ready when the work is done")}
-        </span>
-        <button
-          className="button primary"
-          disabled={action.busy}
-          onClick={invoiceAction}
-        >
-          {action.busy ? (
-            <LoaderCircle className="spin" size={16} />
-          ) : (
-            <FileText size={16} />
-          )}
-          {invoice ? t("View invoice") : t("Create invoice")}
-          <ArrowRight size={15} />
-        </button>
+        {canOpenInvoice && (
+          <>
+            <span className="muted">
+              {invoice
+                ? t("Invoice linked to this job")
+                : t("Ready when the work is done")}
+            </span>
+            <button
+              type="button"
+              className="button primary"
+              disabled={action.busy}
+              onClick={invoiceAction}
+            >
+              {action.busy ? (
+                <LoaderCircle className="spin" size={16} />
+              ) : (
+                <FileText size={16} />
+              )}
+              {invoice ? t("View invoice") : t("Create invoice")}
+              <ArrowRight size={15} />
+            </button>
+          </>
+        )}
       </div>
     </>
   );
@@ -395,8 +409,16 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
 
 function InvoiceDetail({ invoice }: { invoice: Invoice }) {
   const { dateLabel, t } = useI18n();
-  const { db } = useWorkspace();
+  const { db, inspect } = useWorkspace();
+  const { session } = useSession();
   const action = useAction();
+  const linkedInvoice =
+    invoice.kind === "Estimate"
+      ? appointmentInvoiceForEstimate(db, invoice)
+      : undefined;
+  const canConvert =
+    hasAccess(session, "Estimates", "Edit") &&
+    hasAccess(session, "Invoices", "Create");
   const balance =
     invoice.kind === "Estimate" ? invoice.total : invoiceBalanceDue(invoice);
   const payments = db.payments.filter((p) => p.invoiceId === invoice.id);
@@ -612,28 +634,31 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
         >
           {t("Send mock email")}
         </button>
-        {invoice.kind === "Estimate" && (
-          <button
-            className="button primary"
-            disabled={action.busy}
-            onClick={() =>
-              action.run(
-                `/invoices/${invoice.id}/convert`,
-                "POST",
-                undefined,
-                "Estimate converted to an invoice.",
-              )
-            }
-          >
-            {action.busy ? (
-              <LoaderCircle className="spin" size={16} />
-            ) : (
-              <FileText size={16} />
-            )}
-            {t("Convert to invoice")}
-            <ArrowRight size={15} />
-          </button>
-        )}
+        {invoice.kind === "Estimate" &&
+          (linkedInvoice ? hasAccess(session, "Invoices") : canConvert) && (
+            <button
+              type="button"
+              className="button primary"
+              disabled={action.busy}
+              onClick={() => {
+                if (linkedInvoice) return inspect("invoice", linkedInvoice.id);
+                return action.run(
+                  `/invoices/${invoice.id}/convert`,
+                  "POST",
+                  undefined,
+                  "Estimate converted to an invoice.",
+                );
+              }}
+            >
+              {action.busy ? (
+                <LoaderCircle className="spin" size={16} />
+              ) : (
+                <FileText size={16} />
+              )}
+              {t(linkedInvoice ? "View invoice" : "Convert to invoice")}
+              <ArrowRight size={15} />
+            </button>
+          )}
       </div>
     </>
   );
@@ -1285,7 +1310,15 @@ function PartDetail({ part }: { part: Part }) {
 function AppointmentDetail({ appointment }: { appointment: Appointment }) {
   const { dateLabel, t } = useI18n();
   const action = useAction();
-  const { inspect } = useWorkspace();
+  const { db, inspect } = useWorkspace();
+  const { session } = useSession();
+  const order = appointmentWorkOrder(db, appointment);
+  const canConvert =
+    appointment.status !== "Cancelled" &&
+    hasAccess(session, "Appointments", "Edit");
+  const canOpenOrder = order
+    ? hasAccess(session, "Work orders")
+    : canConvert && hasAccess(session, "Work orders", "Create");
   return (
     <>
       <div className="dialog-body">
@@ -1413,45 +1446,71 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
         <ActionError error={action.error} />
       </div>
       <div className="dialog-footer">
-        {["Estimate", "Invoice"].map((kind) => (
+        {(
+          [
+            {
+              kind: "Estimate",
+              area: "Estimates",
+              create: "Create estimate",
+              view: "View estimate",
+            },
+            {
+              kind: "Invoice",
+              area: "Invoices",
+              create: "Create invoice",
+              view: "View invoice",
+            },
+          ] as const
+        ).map(({ kind, area, create, view }) => {
+          const document = appointmentDocument(db, appointment, kind);
+          const allowed = document
+            ? hasAccess(session, area)
+            : canConvert &&
+              hasAccess(session, area, "Create") &&
+              (!order || hasAccess(session, "Work orders"));
+          if (!allowed) return null;
+          return (
+            <button
+              type="button"
+              key={kind}
+              className="button"
+              disabled={action.busy}
+              onClick={async () => {
+                if (document) return inspect("invoice", document.id);
+                const result = await action.run<Invoice>(
+                  `/appointments/${appointment.id}/document`,
+                  "POST",
+                  { kind },
+                  "Document saved.",
+                );
+                if (result) inspect("invoice", result.id);
+              }}
+            >
+              {t(document ? view : create)}
+            </button>
+          );
+        })}
+        {canOpenOrder && (
           <button
-            key={kind}
-            className="button"
-            disabled={action.busy || appointment.status === "Cancelled"}
+            type="button"
+            className="button primary"
+            disabled={action.busy}
             onClick={async () => {
-              const result = await action.run<Invoice>(
-                `/appointments/${appointment.id}/document`,
+              if (order) return inspect("work-order", order.id);
+              const result = await action.run<WorkOrder>(
+                `/appointments/${appointment.id}/work-order`,
                 "POST",
-                { kind },
-                "Document saved.",
+                undefined,
+                "Work order created from this appointment.",
               );
-              if (result) inspect("invoice", result.id);
+              if (result) inspect("work-order", result.id);
             }}
           >
-            {t(kind === "Estimate" ? "Create estimate" : "Create invoice")}
+            <Wrench size={16} />
+            {t(order ? "View work order" : "Create work order")}
+            <ArrowRight size={15} />
           </button>
-        ))}
-        <button
-          className="button primary"
-          disabled={action.busy || appointment.status === "Cancelled"}
-          onClick={async () => {
-            if (appointment.workOrderId)
-              return inspect("work-order", appointment.workOrderId);
-            const result = await action.run<WorkOrder>(
-              `/appointments/${appointment.id}/work-order`,
-              "POST",
-              undefined,
-              "Work order created from this appointment.",
-            );
-            if (result) inspect("work-order", result.id);
-          }}
-        >
-          <Wrench size={16} />
-          {appointment.workOrderId
-            ? t("View work order")
-            : t("Create work order")}
-          <ArrowRight size={15} />
-        </button>
+        )}
       </div>
     </>
   );

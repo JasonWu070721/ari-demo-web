@@ -1,6 +1,6 @@
 # ARI Demo 專案文件索引
 
-這份索引供開發者與 AI 查閱本專案的已實作功能、操作流程、資料合約及驗證方式。文件盤點日期為 2026-11-17，擴充資料版本為 `replica.schemaVersion = 13`。本輪涵蓋工單轉單、免稅來源、應收與利潤、逐列工時、提醒重排、採購與分期關聯、既有付款 POS 刷卡、Activity 留言、模板精度及匯出範圍。驗證結果與可重現入口集中於 [驗證文件](verification.md)。
+這份索引供開發者與 AI 查閱本專案的已實作功能、操作流程、資料合約及驗證方式。文件盤點日期為 2026-11-18，擴充資料版本為 `replica.schemaVersion = 13`。預約、工單與帳單的跨入口操作見 [排程文件](features/scheduling-inspections-reminders.md)，驗證結果與可重現入口集中於 [驗證文件](verification.md)。
 
 ## 按工作目的閱讀
 

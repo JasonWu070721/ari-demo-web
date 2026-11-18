@@ -126,6 +126,8 @@ Column Settings 可依使用者保存工料欄位顯示，包含 Unit、Taxable 
 
 工單 Create invoice／Create estimate 產生各自編號及正確類型的模板，保留工料、折扣與工單關聯，建立新的文件日期及付款狀態。Invoice 重試取得同一關聯文件，Estimate 依 requestId 取得原結果。來源工單已消耗的限用優惠沿用原規則與使用關係，轉單維持同一份優惠使用次數。
 
+已連結預約的工單會從同一流程查找報價和發票。既有單據可以從工單或預約開啟，並沿用原本的發票收款紀錄。流程與舊資料查找方式見 [排程文件](scheduling-inspections-reminders.md)。
+
 客戶切換依 taxableSource 處理明細。Default 列跟隨客戶免稅與店家應稅預設，Manual 列保留 manualTaxable。客戶免稅優先使有效稅額為零，切回一般客戶會恢復原手動應稅選擇及自訂率。同一客戶的既有文件僅修改備註時保留已保存的稅額，客戶預設變更供新文件與切換客戶使用。Schema 13 的舊資料推定詳見 [資料模型](../data-model.md)。
 
 單據主清單、客戶帳單表、工單清單及編輯器使用共用 documentProfit，排除 declined 明細後扣除文件折扣。Invoice 的應收使用 invoiceBalanceDue，保留免收及作廢狀態的原始文件總額供查核。文件時間欄支援秒及毫秒，僅改備註時保留原時間。

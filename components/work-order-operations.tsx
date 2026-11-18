@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FilePlus2,
+  FileText,
   Paperclip,
   Plus,
   Trash2,
@@ -17,7 +18,7 @@ import { api } from "@/lib/api";
 import { localDate, money } from "@/lib/format";
 import { escapeHtml } from "@/lib/templates";
 import { TemplateFrame } from "./template-preview";
-import { purchaseLines } from "@/lib/job-cards";
+import { jobAppointments, jobDocuments, purchaseLines } from "@/lib/job-cards";
 import {
   resources,
   appointmentFields,
@@ -78,18 +79,20 @@ export function WorkOrderOperations({
     attachments: [],
     history: [],
   };
-  const invoices = db.invoices.filter(
-    (invoice) => invoice.workOrderId === order.id,
-  );
+  const invoices = jobDocuments(db, order);
+  const appointments = jobAppointments(db, order);
+  const appointmentEstimate = appointments.length
+    ? invoices.find((document) => document.kind === "Estimate")
+    : undefined;
+  const canOpenEstimate = appointmentEstimate
+    ? hasAccess(session, "Estimates")
+    : canEdit && hasAccess(session, "Estimates", "Create");
   const invoice = invoices.find((invoice) => invoice.kind === "Invoice");
   const clocks = db.replica.records.timeEntries.filter(
     (entry) => entry.workOrderId === order.id,
   );
   const purchases = db.replica.records.accounting.filter(
     (entry) => entry.workOrderId === order.id,
-  );
-  const appointments = db.appointments.filter(
-    (appointment) => appointment.workOrderId === order.id,
   );
   const inspections = db.replica.records.inspections.filter(
     (inspection) =>
@@ -219,17 +222,24 @@ export function WorkOrderOperations({
   return (
     <div className="job-operations">
       <div className="job-quick-actions">
-        {canEdit && hasAccess(session, "Estimates", "Create") && (
+        {canOpenEstimate && (
           <button
+            type="button"
             className="button small"
             disabled={busy}
             onClick={async () => {
+              if (appointmentEstimate)
+                return inspect("invoice", appointmentEstimate.id);
               const result = await jobAction("estimate");
               if (result) inspect("invoice", result.id);
             }}
           >
-            <FilePlus2 size={14} />
-            {t("Create estimate")}
+            {appointmentEstimate ? (
+              <FileText size={14} />
+            ) : (
+              <FilePlus2 size={14} />
+            )}
+            {t(appointmentEstimate ? "View estimate" : "Create estimate")}
           </button>
         )}
         {hasAccess(session, "Work orders", "Create") && canEdit && (

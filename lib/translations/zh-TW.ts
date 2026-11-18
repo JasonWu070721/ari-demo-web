@@ -344,6 +344,7 @@ export const zhTW: Record<string, string> = {
   "Create vehicle": "建立車輛",
   "Create part": "建立零件",
   "Create estimate": "建立報價單",
+  "View estimate": "查看報價單",
   "Could not save. Please try again.": "無法儲存，請重試。",
   "Work order created successfully.": "已建立維修工單。",
   "Customer created successfully.": "已建立客戶資料。",
@@ -362,6 +363,8 @@ export const zhTW: Record<string, string> = {
   "Invoice linked to this job": "已連結此工單的發票",
   "Ready when the work is done": "可依工單內容開立發票",
   "View invoice": "查看發票",
+  "An invoice already exists for this appointment. Open the linked invoice.":
+    "這筆預約已有發票，請開啟關聯的發票。",
   "Create invoice": "建立發票",
   "Invoice created from this work order.": "已依工單建立發票。",
   Invoice: "發票",
@@ -507,8 +510,11 @@ export const zhTW: Record<string, string> = {
   "A service, valid date, time and duration are required.":
     "請填寫維修項目、有效日期、時間與預估工時。",
   "Appointment not found.": "找不到此筆預約。",
+  "Choose a valid document type.": "請選擇有效的單據類型。",
   "A cancelled appointment cannot create a work order.":
     "已取消的預約無法建立工單。",
+  "A cancelled appointment cannot create new documents.":
+    "已取消的預約無法建立新單據。",
   "Choose a valid appointment status.": "請選擇有效的預約狀態。",
   "Part name, SKU, whole-number stock and valid prices are required.":
     "請填寫零件名稱、料號、整數庫存數量與有效價格。",

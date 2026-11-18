@@ -5,19 +5,52 @@ import { requestActor } from "./access";
 import { hasAccess } from "@/lib/session";
 import { taskForItem } from "@/lib/workflow";
 import {
+  jobAppointments,
   jobDetails,
+  jobDocuments,
   recordJobChange,
   type JobAttachment,
   type PurchaseLine,
 } from "@/lib/job-cards";
-import { localDate, orderTotal, shiftDate } from "@/lib/format";
+import { localDate, shiftDate } from "@/lib/format";
 import { jobDocumentBody, nextDocumentNumber } from "./replica-handlers";
-import type { Invoice, Part, WorkOrder } from "@/lib/types";
+import type { Database, Invoice, Part, WorkOrder } from "@/lib/types";
 
 const base = "*/api/v1/work-orders/:id";
 const failure = (message: string, status = 422) =>
   HttpResponse.json({ message }, { status });
 const denied = () => failure("Your role does not allow this action.", 403);
+
+export function createJobDocument(
+  db: Database,
+  order: WorkOrder,
+  kind: Invoice["kind"],
+  appointmentId?: string,
+) {
+  const fields = jobDocumentBody(db, order, kind);
+  const record: Invoice = {
+    ...fields,
+    id: `${kind.toLowerCase()}-${crypto.randomUUID()}`,
+    number: nextDocumentNumber(db, kind),
+    kind,
+    workOrderId: order.id,
+    appointmentId,
+    status: kind === "Estimate" ? "Draft" : "Unpaid",
+    paid: 0,
+    createdAt: fields.createdAt || localDate(),
+    updatedAt: new Date().toISOString(),
+  };
+  db.invoices.unshift(record);
+  recordJobChange(
+    db,
+    order,
+    kind === "Estimate" ? "已建立關聯估價單" : "已建立關聯發票",
+    record.number,
+    requestActor()?.name,
+  );
+  return record;
+}
+
 export const jobCardHandlers = [
   http.patch(`${base}/details`, async ({ params, request }) => {
     const db = getDatabase(),
@@ -141,6 +174,11 @@ export const jobCardHandlers = [
       archived: boolean;
     };
     if (!body.requestId) return failure("A request identifier is required.");
+    if (
+      body.action === "estimate" &&
+      !hasAccess(requestActor(), "Estimates", "Create")
+    )
+      return denied();
     const previous = db.replica.jobRequests?.find(
       (entry) =>
         entry.id === body.requestId &&
@@ -157,6 +195,12 @@ export const jobCardHandlers = [
       return record
         ? HttpResponse.json(record)
         : failure("Record not found.", 404);
+    }
+    if (body.action === "estimate" && jobAppointments(db, order).length) {
+      const existing = jobDocuments(db, order).find(
+        (row) => row.kind === "Estimate",
+      );
+      if (existing) return HttpResponse.json(existing);
     }
     if (body.expectedVersion !== (order.version || 1))
       return failure(
@@ -239,45 +283,7 @@ export const jobCardHandlers = [
       );
       result = order;
     } else if (body.action === "estimate") {
-      if (!hasAccess(requestActor(), "Estimates", "Create")) return denied();
-      const estimate: Invoice = {
-        id: `estimate-${crypto.randomUUID()}`,
-        number: nextDocumentNumber(db, "Estimate"),
-        kind: "Estimate",
-        workOrderId: order.id,
-        customerId: order.customerId,
-        vehicleId: order.vehicleId,
-        title: order.title,
-        notes: order.notes,
-        items: structuredClone(order.items),
-        taxRate: order.taxRate,
-        discount: order.discount,
-        other: order.other,
-        otherTax: order.otherTax,
-        taxBreakdown: order.taxBreakdown,
-        total: orderTotal(order.items, order),
-        paid: 0,
-        status: "Draft",
-        createdAt: localDate(),
-        updatedAt: new Date().toISOString(),
-        dueAt: shiftDate(localDate(), 7),
-        signatureRequired: db.replica.preferences.requireSignature === true,
-        signature: "",
-        labels: order.labels,
-      };
-      Object.assign(
-        estimate,
-        jobDocumentBody(db, order, "Estimate", estimate.number),
-      );
-      db.invoices.unshift(estimate);
-      recordJobChange(
-        db,
-        order,
-        "已建立關聯估價單",
-        estimate.number,
-        requestActor()?.name,
-      );
-      result = estimate;
+      result = createJobDocument(db, order, "Estimate");
     } else if (body.action === "purchase-order") {
       if (!hasAccess(requestActor(), "Accounting", "Create")) return denied();
       const vendor = db.replica.records.vendors.find(

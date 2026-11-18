@@ -22,6 +22,7 @@ import type { DemoRecord } from "@/lib/replica";
 import { draftEditorUrl } from "./document-drafts";
 import { useSession } from "./session-provider";
 import { hasAccess } from "@/lib/session";
+import { appointmentInvoiceForEstimate } from "@/lib/job-cards";
 import { dateTimeInput } from "@/lib/document-settings";
 import {
   discountAmount,
@@ -82,6 +83,11 @@ export function DocumentEditor({
     kind === "WorkOrder"
       ? db.workOrders.find((o) => o.id === id)
       : db.invoices.find((i) => i.id === id);
+  const hasAppointmentInvoice =
+    current &&
+    "kind" in current &&
+    current.kind === "Estimate" &&
+    Boolean(appointmentInvoiceForEstimate(db, current));
   const pristineDefaultLabor = useRef(!draft && !current);
   const [customerId, setCustomerId] = useState(
     draft?.values.customerId ??
@@ -1942,6 +1948,7 @@ export function DocumentEditor({
           </button>
           {id &&
             kind === "Estimate" &&
+            !hasAppointmentInvoice &&
             hasAccess(session, "Invoices", "Create") && (
               <button
                 type="submit"

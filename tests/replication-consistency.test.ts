@@ -24,7 +24,13 @@ import { dateTimeInput } from "../lib/document-settings";
 import { valuesFromDocument } from "../lib/document-recovery";
 import { translate, defaultLocale } from "../lib/i18n";
 import { receiptContext, findPaymentReceipt } from "../lib/payment-receipts";
-import type { Invoice, WorkOrder, LineItem, Payment } from "../lib/types";
+import type {
+  Appointment,
+  Invoice,
+  WorkOrder,
+  LineItem,
+  Payment,
+} from "../lib/types";
 import type { DemoRecord } from "../lib/replica";
 import type { DocumentDraft } from "../lib/document-drafts";
 
@@ -98,6 +104,165 @@ async function document<T = Invoice>(
     201,
   );
 }
+
+async function appointment() {
+  const db = getDatabase();
+  const vehicle = db.vehicles[0];
+  return call<Appointment>(
+    "/editor/appointments",
+    "POST",
+    {
+      customerId: vehicle.customerId,
+      vehicleId: vehicle.id,
+      service: "煞車系統檢查",
+      notes: "煞車時有異音，請先檢查來令片。",
+      technician: "陳大偉",
+      date: shiftDate(localDate(), 2),
+      time: "10:00",
+      duration: 60,
+      status: "Confirmed",
+    },
+    201,
+  );
+}
+
+test("appointment and job card share the same invoice and preserve the job's terms", async () => {
+  const booking = await appointment();
+  const job = await call<WorkOrder>(
+    `/appointments/${booking.id}/work-order`,
+    "POST",
+    {},
+    201,
+  );
+  assert.equal(job.scheduledDate, booking.date);
+  assert.equal(job.technician, booking.technician);
+  const edited = await call<WorkOrder>(
+    `/editor/workOrders/${job.id}`,
+    "PATCH",
+    {
+      expectedVersion: job.version,
+      notes: "已確認來令片磨耗。",
+      items: [
+        {
+          id: "labor",
+          name: "前煞車來令片更換",
+          type: "Labor",
+          quantity: 2,
+          price: 1500,
+        },
+      ],
+      taxRate: 0,
+    },
+  );
+  const invoice = await call<Invoice>(
+    `/appointments/${booking.id}/document`,
+    "POST",
+    { kind: "Invoice" },
+    201,
+  );
+  const [fromJob, fromAppointment] = await Promise.all([
+    call<Invoice>(`/work-orders/${job.id}/invoice`, "POST", {}),
+    call<Invoice>(`/appointments/${booking.id}/document`, "POST", {
+      kind: "Invoice",
+    }),
+  ]);
+  assert.equal(invoice.id, fromJob.id);
+  assert.equal(invoice.id, fromAppointment.id);
+  assert.equal(invoice.appointmentId, booking.id);
+  assert.equal(invoice.workOrderId, job.id);
+  assert.equal(invoice.items[0].name, edited.items[0].name);
+  assert.equal(invoice.notes, edited.notes);
+  assert.equal(invoice.total, 3000);
+  assert.equal(invoice.templateSnapshot?.type, "Invoice");
+});
+
+test("job creation links pre-existing appointment documents without changing their amounts", async () => {
+  const booking = await appointment();
+  const estimate = await call<Invoice>(
+    `/appointments/${booking.id}/document`,
+    "POST",
+    { kind: "Estimate" },
+    201,
+  );
+  const invoice = await call<Invoice>(
+    `/appointments/${booking.id}/document`,
+    "POST",
+    { kind: "Invoice" },
+    201,
+  );
+  const job = await call<WorkOrder>(
+    `/appointments/${booking.id}/work-order`,
+    "POST",
+    {},
+    201,
+  );
+  const estimatesBefore = getDatabase().invoices.length;
+  const fromJob = await call<Invoice>(
+    `/work-orders/${job.id}/actions`,
+    "POST",
+    {
+      action: "estimate",
+      requestId: "開啟原預約報價單",
+      expectedVersion: job.version,
+    },
+  );
+  assert.equal(fromJob.id, estimate.id);
+  assert.equal(fromJob.total, estimate.total);
+  assert.equal(fromJob.workOrderId, job.id);
+  assert.equal(
+    (await call<Invoice>(`/work-orders/${job.id}/invoice`, "POST", {})).id,
+    invoice.id,
+  );
+  await call(`/invoices/${estimate.id}/convert`, "POST", {}, 422);
+  assert.equal(getDatabase().invoices.length, estimatesBefore);
+  assert.equal(
+    getDatabase().invoices.find((row) => row.id === estimate.id)?.kind,
+    "Estimate",
+  );
+});
+
+test("legacy appointment invoices are reused and cancellation blocks new documents", async () => {
+  const booking = await appointment();
+  const estimate = await call<Invoice>(
+    `/appointments/${booking.id}/document`,
+    "POST",
+    { kind: "Estimate" },
+    201,
+  );
+  const job = await call<WorkOrder>(
+    `/appointments/${booking.id}/work-order`,
+    "POST",
+    {},
+    201,
+  );
+  const saved = getDatabase().invoices.find((row) => row.id === estimate.id)!;
+  delete saved.workOrderId; // Exports from before appointment and job links were joined.
+  const converted = await call<Invoice>(
+    `/invoices/${estimate.id}/convert`,
+    "POST",
+  );
+  assert.equal(converted.appointmentId, booking.id);
+  assert.equal(converted.templateSnapshot?.type, "Invoice");
+  assert.equal(
+    (await call<Invoice>(`/work-orders/${job.id}/invoice`, "POST", {})).id,
+    estimate.id,
+  );
+  await call(`/appointments/${booking.id}`, "PATCH", { status: "Cancelled" });
+  assert.equal(
+    (
+      await call<Invoice>(`/appointments/${booking.id}/document`, "POST", {
+        kind: "Invoice",
+      })
+    ).id,
+    estimate.id,
+  );
+  await call(
+    `/appointments/${booking.id}/document`,
+    "POST",
+    { kind: "Estimate" },
+    422,
+  );
+});
 
 test("new job converts to independently numbered, typed documents and replays safely", async () => {
   const jobTemplate = getDatabase().replica.records.templates.find(

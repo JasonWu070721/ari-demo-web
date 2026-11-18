@@ -53,7 +53,13 @@
 
 `discountRule` 是重算依據，`discount` 為相容欄位。套裝帶入時前端使用 `packageItems` 產生分攤工料，handler 保存各列售價、成本與套裝來源。完整定價規則見 [文件功能](features/documents.md)。
 
-`POST /invoices/:id/convert` 將 Estimate 原記錄轉成 Invoice，保留文件 ID 與已設定的到期日，重新分配發票編號並提升版本。已完成轉換的 request 可取得相同結果。
+`POST /invoices/:id/convert` 將 Estimate 原記錄轉成 Invoice，保留文件 ID 與已設定的到期日，使用發票編號及模板並提升版本。已完成轉換的 request 可取得相同結果。預約流程已有關聯發票時回傳 422，報價詳情提供開啟該發票的入口。
+
+## 預約轉工單與單據
+
+`POST /appointments/:id/work-order` 建立帶有預約客戶、車輛、預定日、技師和備註的工單。`POST /appointments/:id/document` 接收 `{ "kind": "Estimate" }` 或 `{ "kind": "Invoice" }`，使用已關聯工單的工料與價格，或者由未轉工單的預約建立初始工資項目。兩個入口皆以 201 回傳新記錄，以 200 回傳既有關聯記錄。取消的預約若尚無對應記錄，回傳 422。
+
+轉單需要 Appointments.Edit 及目標模組的 Create 權限。從已關聯工單帶入工料另需 Work orders.View。既有單據可依各自模組的 View 權限從介面開啟。從工單呼叫 `/work-orders/:id/invoice` 或其建立報價動作時，也會查找同一預約流程的單據。
 
 ## 草稿與衝突恢復
 

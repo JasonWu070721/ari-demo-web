@@ -1,4 +1,69 @@
-import type { Database, WorkOrder } from "./types";
+import type { Appointment, Database, Invoice, WorkOrder } from "./types";
+
+function sameVehicle(left: Appointment, right: Invoice | WorkOrder) {
+  return (
+    left.customerId === right.customerId && left.vehicleId === right.vehicleId
+  );
+}
+
+export function appointmentWorkOrder(db: Database, appointment: Appointment) {
+  return db.workOrders.find(
+    (order) =>
+      order.id === appointment.workOrderId && sameVehicle(appointment, order),
+  );
+}
+
+export function jobAppointments(db: Database, order: WorkOrder) {
+  return db.appointments.filter(
+    (appointment) =>
+      appointment.workOrderId === order.id && sameVehicle(appointment, order),
+  );
+}
+
+export function jobDocuments(db: Database, order: WorkOrder) {
+  const appointments = new Set(jobAppointments(db, order).map((row) => row.id));
+  return [
+    ...db.invoices.filter((row) => row.workOrderId === order.id),
+    // Earlier versions saved the appointment reference without the job reference.
+    ...db.invoices.filter(
+      (row) =>
+        !row.workOrderId &&
+        row.appointmentId &&
+        appointments.has(row.appointmentId) &&
+        row.customerId === order.customerId &&
+        row.vehicleId === order.vehicleId,
+    ),
+  ];
+}
+
+export function appointmentDocument(
+  db: Database,
+  appointment: Appointment,
+  kind: Invoice["kind"],
+) {
+  const order = appointmentWorkOrder(db, appointment);
+  const fromJob =
+    order && jobDocuments(db, order).find((row) => row.kind === kind);
+  return (
+    fromJob ??
+    db.invoices.find(
+      (row) =>
+        row.appointmentId === appointment.id &&
+        row.kind === kind &&
+        sameVehicle(appointment, row),
+    )
+  );
+}
+
+export function appointmentInvoiceForEstimate(db: Database, estimate: Invoice) {
+  const appointment = db.appointments.find(
+    (row) => row.id === estimate.appointmentId && sameVehicle(row, estimate),
+  );
+  if (appointment) return appointmentDocument(db, appointment, "Invoice");
+  const order = db.workOrders.find((row) => row.id === estimate.workOrderId);
+  if (order && jobAppointments(db, order).length)
+    return jobDocuments(db, order).find((row) => row.kind === "Invoice");
+}
 
 export interface JobAttachment {
   id: string;

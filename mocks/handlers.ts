@@ -27,9 +27,17 @@ import { accountingHandlers } from "./accounting-handlers";
 import { accountingView } from "@/lib/accounting";
 import { requestActor } from "./access";
 import { bookingHandlers } from "./booking-handlers";
+import { appointmentDocumentHandlers } from "./appointment-document-handlers";
 import { reportHandlers } from "./report-handlers";
-import { jobCardHandlers } from "./job-card-handlers";
-import { recordJobChange, setJobStatus } from "@/lib/job-cards";
+import { createJobDocument, jobCardHandlers } from "./job-card-handlers";
+import {
+  appointmentInvoiceForEstimate,
+  jobDocuments,
+  recordJobChange,
+  setJobStatus,
+} from "@/lib/job-cards";
+import { hasAccess } from "@/lib/session";
+import { asTemplate } from "@/lib/templates";
 import { readDocumentItems } from "./editor-helpers";
 import { snapshotTaxBreakdown } from "@/lib/tax-breakdown";
 import { workspaceSettingsHandlers } from "./workspace-settings-handlers";
@@ -57,11 +65,7 @@ import {
   resetDatabase,
   saveDatabase,
 } from "./database";
-import {
-  jobDocumentBody,
-  nextDocumentNumber,
-  replicaHandlers,
-} from "./replica-handlers";
+import { nextDocumentNumber, replicaHandlers } from "./replica-handlers";
 import { readRules, type LaborRate } from "@/lib/business-rules";
 import { paymentMethods } from "@/lib/replica";
 
@@ -121,6 +125,7 @@ export const handlers = [
   ...procurementHandlers,
   ...accountingHandlers,
   ...bookingHandlers,
+  ...appointmentDocumentHandlers,
   ...reportHandlers,
   ...jobCardHandlers,
   ...workspaceSettingsHandlers,
@@ -291,47 +296,13 @@ export const handlers = [
     const db = getDatabase();
     const order = db.workOrders.find((o) => o.id === params.id);
     if (!order) return invalid("Work order not found.", 404);
-    const existing = db.invoices.find(
-      (i) => i.workOrderId === order.id && i.kind === "Invoice",
+    if (!hasAccess(requestActor(), "Invoices", "Create"))
+      return invalid("Your role does not allow this action.", 403);
+    const existing = jobDocuments(db, order).find(
+      (row) => row.kind === "Invoice",
     );
     if (existing) return HttpResponse.json(existing);
-    const invoice: Invoice = {
-      id: id("invoice"),
-      number: nextDocumentNumber(db, "Invoice"),
-      kind: "Invoice",
-      workOrderId: order.id,
-      customerId: order.customerId,
-      vehicleId: order.vehicleId,
-      title: order.title,
-      status: "Unpaid",
-      total: orderTotal(order.items, order),
-      taxRate: order.taxRate,
-      discount: order.discount,
-      other: order.other,
-      otherTax: order.otherTax,
-      policySnapshot: order.policySnapshot,
-      disclosureAnswers: order.disclosureAnswers,
-      signatureRequired: order.signatureRequired,
-      couponCode: order.couponCode,
-      signature: order.signature,
-      labels: order.labels,
-      templateId:
-        db.replica.records.templates.find(
-          (row) => row.channel === "Document" && row.type === "Invoice",
-        )?.id || "",
-      notes: order.notes,
-      paid: 0,
-      createdAt: localDate(),
-      dueAt: shiftDate(localDate(), 7),
-      items: structuredClone(order.items),
-    };
-    Object.assign(
-      invoice,
-      jobDocumentBody(db, order, "Invoice", invoice.number),
-    );
-    invoice.updatedAt = new Date().toISOString();
-    db.invoices.unshift(invoice);
-    recordJobChange(db, order, "已建立關聯發票", invoice.number);
+    const invoice = createJobDocument(db, order, "Invoice");
     saveDatabase(db);
     return HttpResponse.json(invoice, { status: 201 });
   }),
@@ -383,6 +354,10 @@ export const handlers = [
       return HttpResponse.json(estimate);
     if (!estimate || estimate.kind !== "Estimate")
       return invalid("Estimate not found.", 404);
+    if (appointmentInvoiceForEstimate(db, estimate))
+      return invalid(
+        "An invoice already exists for this appointment. Open the linked invoice.",
+      );
     db.replica.estimateConversions ??= [];
     db.replica.estimateConversions.push({
       id: estimate.id,
@@ -397,6 +372,11 @@ export const handlers = [
     estimate.status = "Unpaid";
     estimate.number = nextDocumentNumber(db, "Invoice");
     estimate.dueAt ||= shiftDate(localDate(), 7);
+    const template = db.replica.records.templates.find(
+      (row) => row.channel === "Document" && row.type === "Invoice",
+    );
+    estimate.templateId = template?.id || "";
+    estimate.templateSnapshot = template ? asTemplate(template) : undefined;
     saveDatabase(db);
     return HttpResponse.json(estimate);
   }),
@@ -557,44 +537,6 @@ export const handlers = [
     db.appointments.push(appointment);
     saveDatabase(db);
     return HttpResponse.json(appointment, { status: 201 });
-  }),
-  http.post(`${base}/appointments/:id/work-order`, async ({ params }) => {
-    await delay(240);
-    const db = getDatabase();
-    const appointment = db.appointments.find((a) => a.id === params.id);
-    if (!appointment) return invalid("Appointment not found.", 404);
-    if (appointment.status === "Cancelled")
-      return invalid("A cancelled appointment cannot create a work order.");
-    const existing = db.workOrders.find(
-      (o) => o.id === appointment.workOrderId,
-    );
-    if (existing) return HttpResponse.json(existing);
-    const order: WorkOrder = {
-      id: id("order"),
-      number: nextDocumentNumber(db, "WorkOrder"),
-      customerId: appointment.customerId,
-      vehicleId: appointment.vehicleId,
-      title: appointment.service,
-      notes: appointment.notes,
-      status: appointment.status === "Checked in" ? "In progress" : "Scheduled",
-      technician: appointment.technician,
-      priority: "Normal",
-      createdAt: localDate(),
-      dueAt: appointment.date,
-      items: [
-        {
-          id: id("item"),
-          name: appointment.service,
-          type: "Labor",
-          quantity: 1,
-          price: db.settings.laborRate,
-        },
-      ],
-    };
-    db.workOrders.unshift(order);
-    appointment.workOrderId = order.id;
-    saveDatabase(db);
-    return HttpResponse.json(order, { status: 201 });
   }),
   http.patch(`${base}/appointments/:id`, async ({ params, request }) => {
     await delay(200);

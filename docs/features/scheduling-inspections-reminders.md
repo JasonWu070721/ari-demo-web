@@ -6,9 +6,13 @@
 
 `/appointments/` 提供日／週／月檢視、日期切換、技師篩選、多日預約、服務時間、顏色、搜尋與新增／編輯。可確認、報到、完成、取消，再由預約建立工單、報價或發票，保留關聯與避免重複轉單。
 
-預約帶入客戶、車輛、服務、技師、開始時間與時長。表單與車主預約共用時段驗證，包含店家開放日、午休、店休、服務時間及容量。
+預約帶入客戶、車輛、服務、技師、開始時間與時長。車主預約的時段驗證涵蓋店家開放日、午休、店休、服務時間及容量。
 
-主要來源為 [appointments.tsx](../../components/appointments.tsx)、[booking.ts](../../lib/booking.ts) 及 [booking-handlers.ts](../../mocks/booking-handlers.ts)。
+由預約建立工單時，帶入預定日、車主、車輛、服務、技師和備註，依報到狀態進入看板的 Created 或 Work In Progress 欄。預約已連結工單時，從預約開立單據會沿用工單的工料、價格、稅額及折扣。先開立報價或發票也可，後續建立工單會關聯相同客戶與車輛的既有文件，保留原單據金額與內容。
+
+預約詳情依記錄顯示「建立」或「查看」操作。預約與工單可開啟同一份關聯報價或發票，取消後可查看既有單據。報價已有關聯發票時，詳情提供查看該發票。早期只保存預約 ID 的文件也可從同一工單找到。
+
+主要來源為 [appointments.tsx](../../components/appointments.tsx)、[booking.ts](../../lib/booking.ts)、[booking-handlers.ts](../../mocks/booking-handlers.ts) 及 [appointment-document-handlers.ts](../../mocks/appointment-document-handlers.ts)。
 
 ## 線上預約設定與車主預約
 

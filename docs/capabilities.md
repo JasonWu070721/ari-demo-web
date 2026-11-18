@@ -25,7 +25,7 @@
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
 | DOC-01 | 工單清單與看板 | 可操作 | `/work-orders/`，技師、狀態、排序及自訂看板欄位 | [文件](features/documents.md) |
-| DOC-02 | 工單詳情操作 | 可操作 | 工料、事件、採購、工時、檢查、獨立編號／模板轉單、優惠沿用、重開及逐列分派複製 | [文件](features/documents.md) |
+| DOC-02 | 工單詳情操作 | 可操作 | 工料、事件、採購、工時、檢查、獨立編號／模板轉單、預約關聯單據、優惠沿用、重開及逐列分派複製 | [文件](features/documents.md) |
 | DOC-03 | 報價與發票 | 可操作 | `/invoices/`、`/invoice-list/`、`/estimates/`，編輯及轉換 | [文件](features/documents.md) |
 | DOC-04 | 共用工料編輯器 | 可操作 | 庫存／套裝、完整工資列、名稱／說明／單位、Hourly／Fixed、Taxable 來源與存回目錄 | [文件](features/documents.md) |
 | DOC-05 | 百分比折扣與優惠券 | 可操作 | 保存規則、工料變更重算、客戶預設折扣及優惠券快照 | [文件](features/documents.md) |
@@ -58,7 +58,7 @@
 
 | ID | 能力 | 狀態 | 入口與結果 | 詳細文件 |
 | --- | --- | --- | --- | --- |
-| SCH-01 | 日／週／月行事曆 | 可操作 | `/appointments/`，日曆／獨立清單、期間搜尋、QR 模擬查找、取消圖例及轉單 | [排程](features/scheduling-inspections-reminders.md) |
+| SCH-01 | 日／週／月行事曆 | 可操作 | `/appointments/`，日曆／獨立清單、QR 模擬查找、開啟或建立工單／報價／發票，跨入口共用單據 | [排程](features/scheduling-inspections-reminders.md) |
 | SCH-02 | 線上預約設定 | 可操作 | 時段、店休、容量、服務／欄位／樣式及分享連結／HTML／QR 列印 | [排程](features/scheduling-inspections-reminders.md) |
 | SCH-03 | 車主預約 | 可操作 | `/booking/`，驗證容量，建立／關聯客戶、車輛、預約及 Lead | [排程](features/scheduling-inspections-reminders.md) |
 | SCH-04 | 預約通知 | 可操作 | 確認／提醒排程、取消、重試、訊息及模板快照 | [排程](features/scheduling-inspections-reminders.md) |

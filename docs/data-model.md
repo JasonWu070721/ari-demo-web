@@ -34,6 +34,8 @@
 
 `DocumentOptions` 共用折扣規則、稅額、其他費用、模板、政策、揭露回答、簽名、里程、檢查 ID、文件日期與 PO 編號。
 
+預約以 `workOrderId` 關聯工單。由預約開立的單據保存 `appointmentId`，有工單時也保存 `workOrderId`。工單晚於單據建立時，補上相同客戶與車輛的 `workOrderId` 並提升單據版本。較早的單據可透過有效的預約與工單關聯查找。已開立的歷史單據保留供帳務核對。
+
 ## 擴充模型
 
 [lib/replica.ts](../lib/replica.ts) 定義 `DemoRecord`、`ResourceKey`、`ReplicaDatabase` 及通用表單欄位。`DemoRecord` 只使用字串、數字、布林或字串陣列，會計明細、檢查結果、郵件設計及附件等複合資料以 JSON 字串保存，透過對應 parser 還原。
