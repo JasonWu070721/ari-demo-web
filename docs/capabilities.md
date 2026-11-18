@@ -18,7 +18,7 @@
 | CRM-03 | 客戶抵用金 | 可操作 | 調整台帳、餘額驗證、抵扣付款、退款及回收還原 | [CRM](features/customer-vehicle.md) |
 | CRM-04 | 車輛管理與詳情 | 可操作 | `/vehicles/`，里程單位、歷史維修、延後維修備註及標籤 | [CRM](features/customer-vehicle.md) |
 | CRM-05 | 車輛報告 | 可操作 | NHTSA、維修履歷與診斷示範報告，保留選取車輛 | [CRM](features/customer-vehicle.md) |
-| CRM-06 | 客戶入口 | 可操作 | `/client-portal/`，文件、報價核准、模擬付款、檢查及對話 | [預約與檢查](features/scheduling-inspections-reminders.md) |
+| CRM-06 | 客戶入口 | 可操作 | `/client-portal/`，文件、報價核准、依請求支付訂金、支付餘額、檢查及對話 | [預約與檢查](features/scheduling-inspections-reminders.md)、[訂金到尾款](features/payments-accounting.md#訂金到尾款) |
 
 ## 工單與文件
 
@@ -45,9 +45,9 @@
 | INV-04 | 供應商 | 可操作 | `/vendors/`，聯絡資料、付款條件與交易紀錄 | [庫存](features/inventory-procurement.md) |
 | INV-05 | 供應商零件採購 | 可操作 | 採購搜尋、購物車、Review、下單與草稿來源，正式提交原子回填工單／文件 | [庫存](features/inventory-procurement.md) |
 | INV-06 | 採購驗收與成本連動 | 可操作 | 開始驗收、調整數量成本售價、完成入庫、修改／刪除／還原回算 | [庫存](features/inventory-procurement.md) |
-| PAY-01 | 單筆與批次收款 | 可操作 | `/payments/` 與帳單詳情，同客戶分攤、金額及餘額驗證、重試去重 | [付款](features/payments-accounting.md) |
+| PAY-01 | 單筆與批次收款 | 可操作 | 發票與關聯工單的八種快速結清方式、含角分的部分收款、帶入原發票的完整收款頁、同客戶分攤與重試去重 | [付款](features/payments-accounting.md) |
 | PAY-02 | 帳單狀態與版本 | 可操作 | 手動完整狀態、金流保留手動狀態、版本與歷史連動 | [付款](features/payments-accounting.md) |
-| PAY-03 | Pending、訂金與費用 | 可操作 | 綁定 processor、服務商／終端機前置條件、明確改綁、既有 Pending Card 終端刷卡、POS 費用與抵用金 | [付款](features/payments-accounting.md) |
+| PAY-03 | Pending、訂金與費用 | 可操作 | 訂金金額與說明、車主付款、待收轉實收與收據。線上付款綁定服務商、Pending Card 終端刷卡、POS 費用與抵用金 | [付款](features/payments-accounting.md) |
 | PAY-04 | 退款、作廢與回收還原 | 可操作 | 部分／全額退款、作廢、淨實收與有效收款日期回算 | [付款](features/payments-accounting.md) |
 | PAY-05 | 付款收據 | 可操作 | 成功收款、付款編輯與更正歷史、快照、分攤、列印、PDF | [付款](features/payments-accounting.md) |
 | PAY-06 | 維修分期 | 可操作 | `/financing/`，商家設定、預審、申請、審核、入帳及取消 | [付款](features/payments-accounting.md) |

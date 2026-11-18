@@ -2,7 +2,7 @@
 
 [返回文件索引](README.md) · [API 合約](api.md)
 
-本目錄列出目前註冊的 HTTP handler。所有路徑均加上 `/api/v1`。冒號參數為動態值，大小寫依原始路由，例如 `/editor/workOrders`。共 163 個 HTTP handler 宣告，展開為 169 筆路由條目，涵蓋 32 個 handler 檔案，通用路由的 resource 再由領域定義驗證。
+本目錄列出目前註冊的 HTTP handler。所有路徑均加上 `/api/v1`。冒號參數為動態值，大小寫依原始路由，例如 `/editor/workOrders`。共 164 個 HTTP handler 宣告，展開為 170 筆路由條目，涵蓋 32 個 handler 檔案，通用路由的 resource 再由領域定義驗證。
 
 目錄按來源檔案排序，實際匹配順序由 [handlers.ts](../mocks/handlers.ts) 的註冊順序決定。權限、payload、版本與重試規則見 API 合約及對應功能文件。
 
@@ -214,9 +214,10 @@
 
 | Method | Path | 實作來源 |
 | --- | --- | --- |
-| POST | `/client-portal/:id/review` | [portal-handlers.ts L8](../mocks/portal-handlers.ts) |
-| POST | `/client-portal/:id/approve` | [portal-handlers.ts L92](../mocks/portal-handlers.ts) |
-| POST | `/client-portal/messages` | [portal-handlers.ts L129](../mocks/portal-handlers.ts) |
+| POST | `/client-portal/:id/pay-deposit` | [portal-handlers.ts](../mocks/portal-handlers.ts) |
+| POST | `/client-portal/:id/review` | [portal-handlers.ts](../mocks/portal-handlers.ts) |
+| POST | `/client-portal/:id/approve` | [portal-handlers.ts](../mocks/portal-handlers.ts) |
+| POST | `/client-portal/messages` | [portal-handlers.ts](../mocks/portal-handlers.ts) |
 
 ## procurement-handlers.ts
 

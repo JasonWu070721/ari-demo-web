@@ -6,10 +6,15 @@ import {
   validPaymentDate,
   validatePaymentProvider,
 } from "@/lib/payment-operations";
-import { roundMoney } from "@/lib/payments";
 import { crmAssistHandlers } from "./crm-assist-handlers";
 import { documentCatalogHandlers } from "./document-catalog-handlers";
-import { lastPaymentDate, canReceivePayment } from "@/lib/payments";
+import {
+  lastPaymentDate,
+  canReceivePayment,
+  invoiceBalanceDue,
+  quickPaymentMethods,
+  roundMoney,
+} from "@/lib/payments";
 import { receiptHandlers } from "./receipt-handlers";
 import { detailHubHandlers } from "./detail-hub-handlers";
 import { documentDraftHandlers } from "./document-draft-handlers";
@@ -26,6 +31,7 @@ import { procurementHandlers } from "./procurement-handlers";
 import { accountingHandlers } from "./accounting-handlers";
 import { accountingView } from "@/lib/accounting";
 import { requestActor } from "./access";
+import { addActivity } from "@/lib/activity";
 import { bookingHandlers } from "./booking-handlers";
 import { appointmentDocumentHandlers } from "./appointment-document-handlers";
 import { reportHandlers } from "./report-handlers";
@@ -388,17 +394,43 @@ export const handlers = [
       (i) => i.id === params.id && i.kind === "Invoice",
     );
     if (!invoice) return invalid("Invoice not found.", 404);
-    if (
-      body.requestId &&
-      db.payments.some(
-        (p) => p.requestId === body.requestId && p.invoiceId === invoice.id,
+    const previous = text(body.requestId)
+      ? db.payments.find(
+          (p) => p.requestId === body.requestId && p.invoiceId === invoice.id,
+        )
+      : undefined;
+    if (previous) {
+      if (
+        body.fullBalance === true &&
+        (previous.amount !== body.amount ||
+          previous.method !== body.method ||
+          previous.depositRequest)
       )
-    )
+        return invalid(
+          "This request identifier was already used for different details.",
+          409,
+        );
       return HttpResponse.json(invoice);
+    }
+    const balance = invoiceBalanceDue(invoice);
+    if (body.fullBalance === true) {
+      if (
+        !text(body.requestId) ||
+        body.received === false ||
+        body.terminalId ||
+        !quickPaymentMethods.includes(body.method as Payment["method"])
+      )
+        return invalid("Choose a valid payment method.");
+      if (balance <= 0 || body.amount !== balance)
+        return invalid(
+          "The invoice balance has changed. Reload and try again.",
+          409,
+        );
+    }
     if (
       !positive(body.amount) ||
       roundMoney(body.amount) !== body.amount ||
-      body.amount > invoice.total - invoice.paid
+      body.amount > balance
     )
       return invalid(
         "Payment must be greater than zero and cannot exceed the balance due.",
@@ -497,14 +529,16 @@ export const handlers = [
     }
     db.payments.unshift(payment);
     if (received) invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
-    db.replica.records.activity.unshift({
-      id: id("activity"),
-      createdAt: new Date().toISOString(),
-      user: db.settings.owner,
-      role: "Owner",
-      action: "Payment recorded.",
+    const portal = request.headers.get("x-demo-public") === "true";
+    addActivity(db, {
+      scope: portal ? "Client" : "Team",
+      user: portal ? customer?.name : requestActor()?.name,
+      role: portal ? "車主" : requestActor()?.role,
+      action: "已登錄收款",
       resource: "Payments",
-      status: "Completed",
+      referenceId: payment.id,
+      referenceKind: "Payment",
+      details: invoice.number,
     });
     saveDatabase(db);
     return HttpResponse.json(invoice);

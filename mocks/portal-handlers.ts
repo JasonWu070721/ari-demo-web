@@ -1,10 +1,124 @@
 import { addActivity } from "@/lib/activity";
 import { localDate } from "@/lib/format";
+import {
+  invoiceBalanceDue,
+  isDepositRequest,
+  legacyDepositNote,
+  onlinePaymentFee,
+} from "@/lib/payments";
+import {
+  activeOnlineProcessor,
+  paymentFeePolicy,
+  receivePendingPayment,
+} from "@/lib/payment-operations";
+import { revisePaymentReceipts } from "@/lib/payment-receipts";
 import { HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import { getDatabase, saveDatabase } from "./database";
 
 export const portalHandlers = [
+  http.post(
+    "*/api/v1/client-portal/:id/pay-deposit",
+    async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown> | null;
+      if (
+        !body ||
+        typeof body.paymentId !== "string" ||
+        typeof body.customerId !== "string"
+      )
+        return HttpResponse.json(
+          { message: "Complete all required fields." },
+          { status: 422 },
+        );
+      const db = structuredClone(getDatabase());
+      const invoice = db.invoices.find(
+        (row) =>
+          row.id === params.id &&
+          row.kind === "Invoice" &&
+          row.customerId === body.customerId,
+      );
+      const payment = db.payments.find(
+        (row) =>
+          row.id === body.paymentId &&
+          row.invoiceId === invoice?.id &&
+          isDepositRequest(row),
+      );
+      if (!invoice || !payment)
+        return HttpResponse.json(
+          { message: "Record not found." },
+          { status: 404 },
+        );
+      if (payment.status === "Received")
+        return HttpResponse.json({
+          paymentId: payment.id,
+          status: payment.status,
+        });
+      const provider = activeOnlineProcessor(db);
+      if (!provider || db.replica.preferences.hidePayNow === true)
+        return HttpResponse.json(
+          { message: "Online payment is unavailable. Contact the shop." },
+          { status: 409 },
+        );
+      const fee = onlinePaymentFee(db.replica.preferences, payment.amount);
+      if (
+        payment.status !== "Pending" ||
+        (payment.version || 1) !== body.expectedVersion ||
+        fee.chargedAmount !== body.chargedAmount ||
+        payment.amount > invoiceBalanceDue(invoice)
+      )
+        return HttpResponse.json(
+          {
+            message:
+              "The deposit request has changed. Refresh the invoice before paying.",
+          },
+          { status: 409 },
+        );
+
+      const customer = db.customers.find(
+        (row) => row.id === invoice.customerId,
+      );
+      payment.depositRequest ??= {
+        amount: payment.amount,
+        description: "",
+        requestedAt: payment.createdAt,
+      };
+      if (
+        payment.notes === legacyDepositNote &&
+        !payment.depositRequest.description
+      )
+        payment.notes = "維修訂金";
+      payment.createdAt = localDate();
+      payment.transactionId = `DEMO-${crypto.randomUUID()}`;
+      payment.feePolicy = paymentFeePolicy(db, "Online Payment");
+      Object.assign(payment, {
+        provider,
+        processingFee: fee.processingFee,
+        chargedAmount: fee.chargedAmount,
+        settledAmount: fee.settledAmount,
+      });
+      receivePendingPayment(db, payment, customer?.name);
+      revisePaymentReceipts(
+        db,
+        [payment.id],
+        "車主已支付訂金",
+        `portal-deposit-${payment.id}`,
+      );
+      addActivity(db, {
+        scope: "Client",
+        user: customer?.name,
+        action: "已支付維修訂金",
+        resource: "Payments",
+        referenceId: payment.id,
+        details: invoice.number,
+      });
+      saveDatabase(db);
+      return HttpResponse.json({
+        paymentId: payment.id,
+        status: payment.status,
+      });
+    },
+  ),
+
   http.post(
     "*/api/v1/client-portal/:id/review",
     async ({ params, request }) => {

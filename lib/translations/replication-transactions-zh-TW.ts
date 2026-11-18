@@ -1,4 +1,21 @@
 export const replicationTransactionsZhTW: Record<string, string> = {
+  "Deposit request": "訂金請求",
+  "View deposit request": "查看訂金請求",
+  "Deposit description": "訂金說明",
+  "Save deposit request": "儲存訂金請求",
+  "Pay deposit": "支付訂金",
+  "Open Payments page": "開啟收款頁面",
+  "Record full payment": "收取全部餘額",
+  "Connect a payment processor to let the customer pay this deposit online.":
+    "請連結付款服務商，讓車主能在線上支付這筆訂金。",
+  "This invoice already has a pending deposit request.":
+    "此發票已有一筆待收的訂金請求。",
+  "The deposit request has changed. Refresh the invoice before paying.":
+    "訂金請求已變更，請重新整理發票後再付款。",
+  "The requested deposit exceeds the remaining balance.":
+    "訂金金額高於目前發票餘額，請向店家確認。",
+  "This request identifier was already used for different details.":
+    "此請求識別碼已用於其他內容。",
   "Select a connected POS terminal.": "請選擇已連線的刷卡機。",
   "Connect the terminal’s payment provider in Settings before using POS.":
     "請先至設定連結刷卡機所屬的付款服務商，再使用 POS。",

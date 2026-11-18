@@ -1,6 +1,41 @@
 import { excludedInvoiceStatuses } from "./invoice-status";
 import type { Invoice, Payment } from "./types";
 
+export const quickPaymentMethods: Payment["method"][] = [
+  "Account Credit",
+  "Cash",
+  "Check",
+  "Card",
+  "PayPal",
+  "Wire Transfer",
+  "Phone Transfer",
+  "Other",
+];
+
+export const legacyDepositNote = "模擬訂金請求，等待確認收款。";
+
+export function isDepositRequest(payment: Payment) {
+  return (
+    payment.method === "Deposit" &&
+    Boolean(
+      payment.depositRequest ||
+      // The earlier request handler saved this note without a transaction ID.
+      (!payment.transactionId &&
+        !payment.requestId &&
+        payment.notes === legacyDepositNote),
+    )
+  );
+}
+
+export function pendingDepositRequest(payments: Payment[], invoiceId: string) {
+  return payments.find(
+    (row) =>
+      row.invoiceId === invoiceId &&
+      row.status === "Pending" &&
+      isDepositRequest(row),
+  );
+}
+
 export function netPaymentAmount(
   payment: Pick<Payment, "amount" | "status" | "refundedAmount">,
 ) {

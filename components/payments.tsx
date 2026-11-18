@@ -682,20 +682,31 @@ function PaymentsQuery() {
       key={query.toString()}
       initialFilter={filter}
       initialPaymentId={query.get("paymentId") || ""}
+      initialInvoiceId={query.get("invoiceId") || ""}
     />
   );
 }
 function PaymentsContent({
   initialFilter,
   initialPaymentId,
+  initialInvoiceId,
 }: {
   initialFilter: ReturnType<typeof readDateFilter>;
   initialPaymentId: string;
+  initialInvoiceId: string;
 }) {
   const { db, reload, notify } = useWorkspace();
   const { session } = useSession();
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
+  const [formInvoiceId, setFormInvoiceId] = useState<string | undefined>(() =>
+    !initialPaymentId &&
+    hasAccess(session, "Payments", "Create") &&
+    db.invoices.some(
+      (row) => row.id === initialInvoiceId && canReceivePayment(row),
+    )
+      ? initialInvoiceId
+      : undefined,
+  );
   const [transactionId, setTransactionId] = useState(initialPaymentId);
   const [editId, setEditId] = useState("");
   const [error, setError] = useState("");
@@ -751,7 +762,10 @@ function PaymentsContent({
           {t("Payment settings")}
         </Link>
         {hasAccess(session, "Payments", "Create") && (
-          <button className="button primary" onClick={() => setOpen(true)}>
+          <button
+            className="button primary"
+            onClick={() => setFormInvoiceId("")}
+          >
             <Plus size={16} />
             {t("New payment")}
           </button>
@@ -837,7 +851,12 @@ function PaymentsContent({
           ) : null
         }
       />
-      {open && <PaymentForm onClose={() => setOpen(false)} />}
+      {formInvoiceId !== undefined && (
+        <PaymentForm
+          initialInvoiceId={formInvoiceId}
+          onClose={() => setFormInvoiceId(undefined)}
+        />
+      )}
       {editId && db.payments.some((row) => row.id === editId) && (
         <PaymentEditor
           key={editId}

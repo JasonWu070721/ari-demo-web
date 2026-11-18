@@ -63,6 +63,8 @@
 
 金額通常以 `roundMoney` 保留兩位小數。實收淨額由付款狀態及 `refundedAmount` 計算。Pending、Voided、Refunded 的淨額為零。付款總額、手續費、車主實付及店家結算金額各自保存。
 
+新訂金請求沿用 `Payment`，另外保存 `depositRequest.amount`、`description`、`requestedAt` 作為開立快照。車主付款時使用同一筆資料與收據，保存實際付款日、服務商及費用。舊版由請求入口產生的 Pending Deposit 可依原系統備註與交易欄位識別，首次線上付款時補入請求快照。一般手動收款與批次分攤維持原來的資料格式。
+
 折扣以 `discountRule` 保存 `type`、`value`、`source`，`discount` 保存當次計算後金額。百分比隨有效工料小計重算，固定折扣以小計為上限。舊文件已有的折扣金額遷移為 Fixed，歷史金額可重現。
 
 套裝加入文件時保存 `packageId`、`packageInstanceId`、`packageName`、`packagePrice`，並把售價分攤至工料。後續套裝目錄調價影響新加入的套裝。工料成本與售價在正式文件各有快照，採購成本變動透過成本事件影響庫存及後續新增工料。

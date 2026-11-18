@@ -121,6 +121,203 @@ async function preferences(values: Record<string, unknown>) {
   await call("/preferences", "PATCH", values);
 }
 
+async function payPortalDeposit(
+  invoice: Invoice | WorkOrder,
+  body: object,
+  expected = 200,
+) {
+  const response = await fetch(
+    `http://demo.test/api/v1/client-portal/${invoice.id}/pay-deposit`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-demo-public": "true" },
+      body: JSON.stringify({ customerId: invoice.customerId, ...body }),
+    },
+  );
+  assert.equal(
+    response.status,
+    expected,
+    JSON.stringify(await response.json()),
+  );
+}
+
+test("a deposit request is paid once through the digital invoice and updates its original receipt", async () => {
+  const invoice = await document();
+  const path = `/invoices/${invoice.id}/deposit-request`;
+  const body = {
+    amount: 375.45,
+    description: "訂購煞車材料",
+    requestId: crypto.randomUUID(),
+  };
+  const manual = await payment(invoice, { method: "Deposit", received: false });
+  const requested = await call<Payment>(path, "POST", body, 201);
+  assert.notEqual(requested.id, manual.id);
+  assert.equal(requested.notes, body.description);
+  assert.equal(requested.status, "Pending");
+  assert.equal((await call<Payment>(path, "POST", body)).id, requested.id);
+  await call(path, "POST", { ...body, description: "輪胎訂金" }, 409);
+  await call(path, "POST", { ...body, requestId: crypto.randomUUID() }, 409);
+  assert.equal(
+    getDatabase().invoices.find((row) => row.id === invoice.id)?.paid,
+    0,
+  );
+  const pay = {
+    paymentId: requested.id,
+    expectedVersion: 1,
+    chargedAmount: 394.22,
+  };
+  await payPortalDeposit(invoice, pay, 409);
+  await preferences({
+    "integration.Stripe": true,
+    primaryProcessor: "Stripe",
+    onlineFeeType: "Percent",
+    onlineFeeValue: 5,
+    onlineFeePaidByClient: true,
+  });
+  await payPortalDeposit(invoice, { ...pay, customerId: "其他車主" }, 404);
+  await payPortalDeposit(invoice, { ...pay, paymentId: manual.id }, 404);
+  await payPortalDeposit(invoice, { ...pay, expectedVersion: 2 }, 409);
+  await payPortalDeposit(invoice, { ...pay, chargedAmount: 375.45 }, 409);
+  await preferences({ hidePayNow: true });
+  await payPortalDeposit(invoice, pay, 409);
+  await preferences({ hidePayNow: false });
+  await Promise.all([
+    payPortalDeposit(invoice, pay),
+    payPortalDeposit(invoice, pay),
+  ]);
+  const db = getDatabase();
+  const saved = db.payments.find((row) => row.id === requested.id)!;
+  assert.equal(
+    db.payments.filter((row) => row.invoiceId === invoice.id).length,
+    2,
+  );
+  assert.equal(
+    db.payments.find((row) => row.id === manual.id)?.status,
+    "Pending",
+  );
+  assert.equal(db.invoices.find((row) => row.id === invoice.id)?.paid, 375.45);
+  assert.equal(saved.status, "Received");
+  assert.equal(saved.receiptId, requested.receiptId);
+  assert.equal(saved.provider, "Stripe");
+  assert.equal(saved.processingFee, 18.77);
+  assert.equal(saved.chargedAmount, 394.22);
+  const receipt = (
+    await call<{ receipt: PaymentReceipt }>(`/payment-receipts/${saved.id}`)
+  ).receipt;
+  assert.equal(receipt.entries[0].notes, body.description);
+  assert.equal(receipt.entries[0].chargedAmount, 394.22);
+  assert.equal(receipt.revisions?.length, 1);
+  assert.equal((await call<Payment>(path, "POST", body)).id, requested.id);
+  await call(`/payments/${saved.id}/transaction`, "POST", {
+    action: "Refund",
+    amount: saved.amount,
+    reason: "取消材料訂購",
+    requestId: crypto.randomUUID(),
+  });
+  await payPortalDeposit(invoice, pay, 409);
+  assert.equal(
+    getDatabase().invoices.find((row) => row.id === invoice.id)?.paid,
+    0,
+  );
+});
+
+test("legacy deposit requests stay payable and respect changes to the invoice balance", async () => {
+  const invoice = await document();
+  const db = getDatabase();
+  const legacy: Payment = {
+    id: crypto.randomUUID(),
+    invoiceId: invoice.id,
+    amount: 2500,
+    method: "Deposit",
+    status: "Pending",
+    createdAt: "2026-01-04",
+    notes: "模擬訂金請求，等待確認收款。",
+  };
+  db.payments.unshift(legacy);
+  saveDatabase(db);
+  await preferences({
+    "integration.Square": true,
+    primaryProcessor: "Square",
+    onlineFeeValue: 0,
+  });
+  const pay = { paymentId: legacy.id, expectedVersion: 1, chargedAmount: 2500 };
+  const other = await payment(invoice, {
+    allocations: [{ invoiceId: invoice.id, amount: 700 }],
+  });
+  await payPortalDeposit(invoice, pay, 409);
+  assert.equal(
+    getDatabase().payments.find((row) => row.id === legacy.id)?.status,
+    "Pending",
+  );
+  await call(`/payments/${other.id}/transaction`, "POST", {
+    action: "Void",
+    reason: "更正收款",
+    requestId: crypto.randomUUID(),
+  });
+  await payPortalDeposit(invoice, pay);
+  const saved = getDatabase().payments.find((row) => row.id === legacy.id)!;
+  assert.equal(saved.depositRequest?.requestedAt, "2026-01-04");
+  assert.equal(saved.createdAt, localDate());
+  assert.equal(saved.receiptId, legacy.receiptId);
+  assert.equal(saved.feePolicy?.provider, "Square");
+});
+
+test("quick settlement records the displayed balance in cents and preserves the payment permission boundary", async () => {
+  const invoice = await document();
+  const db = getDatabase();
+  const row = db.invoices.find((row) => row.id === invoice.id)!;
+  db.customers.find((customer) => customer.id === row.customerId)!.credit = 0;
+  row.total = 100.1;
+  const path = `/invoices/${row.id}/payments`;
+  const request = {
+    amount: 100.1,
+    method: "Cash",
+    fullBalance: true,
+    requestId: crypto.randomUUID(),
+  };
+  const role = {
+    id: "收款櫃台",
+    name: "收款櫃台",
+    createdAt: localDate(),
+    permissions: ["Invoices.View", "Invoices.Edit"],
+  };
+  db.replica.records.roles.push(role);
+  db.replica.records.users.find((user) => user.id === "users-1")!.roleId =
+    role.id;
+  await call(path, "POST", request, 403);
+  await call(`/invoices/${row.id}/deposit-request`, "POST", { amount: 1 }, 403);
+  role.permissions = ["Invoices.View", "Payments.View", "Payments.Create"];
+  await call(path, "POST", { ...request, method: "Online Payment" }, 422);
+  await call(
+    path,
+    "POST",
+    { ...request, method: "Account Credit", amount: 100.1 },
+    422,
+  );
+  await call(path, "POST", {
+    amount: 99.8,
+    method: "Cash",
+    requestId: crypto.randomUUID(),
+  });
+  await call(path, "POST", request, 409);
+  const tail = { ...request, amount: 0.3, method: "Check" };
+  const [first, replay] = await Promise.all([
+    call<Invoice>(path, "POST", tail),
+    call<Invoice>(path, "POST", tail),
+  ]);
+  assert.equal(first.paid, 100.1);
+  assert.equal(first.status, "Paid");
+  assert.equal(first.version, replay.version);
+  const entries = getDatabase().payments.filter(
+    (p) => p.invoiceId === invoice.id,
+  );
+  assert.equal(entries.length, 2);
+  assert.equal(entries.find((p) => p.method === "Check")?.amount, 0.3);
+  assert.ok(entries.every((p) => p.receiptId));
+  await call(path, "POST", { ...tail, method: "Cash" }, 409);
+  await call(path, "POST", { ...tail, requestId: crypto.randomUUID() }, 409);
+});
+
 test("pending online payments require their bound processor and retain the original fee snapshot", async () => {
   await preferences({
     "integration.Stripe": true,

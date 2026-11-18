@@ -90,6 +90,11 @@ export async function authorizeRequest(request: Request) {
     /^invoices\/[^/]+\/payments$/.test(path) ||
     path === "templates/render";
   if (request.headers.get("x-demo-public") === "true" && publicPath) {
+    if (/^invoices\/[^/]+\/payments$/.test(path)) {
+      const body = await request.clone().json();
+      if (body.method !== "Online Payment" || body.fullBalance)
+        return forbidden();
+    }
     if (path === "templates/render") {
       const body = await request.clone().json();
       if (body.draft || !["Invoice", "Inspection"].includes(body.target?.kind))
@@ -102,6 +107,11 @@ export async function authorizeRequest(request: Request) {
       { message: "Select a user and enter the PIN to continue." },
       { status: 401 },
     );
+  if (
+    /^invoices\/[^/]+\/(payments|deposit-request)$/.test(path) &&
+    request.method === "POST"
+  )
+    return hasAccess(actor, "Payments", "Create") ? undefined : forbidden();
   if (path.startsWith("document-catalog/") || path.startsWith("crm-assists/"))
     return;
   if (path === "inventory/services/import")

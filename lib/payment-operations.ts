@@ -1,4 +1,5 @@
-import { roundMoney } from "./payments";
+import { invoiceBalanceDue, lastPaymentDate, roundMoney } from "./payments";
+import { recordInvoicePaymentChange } from "./invoice-status";
 import type { Database, Payment } from "./types";
 
 export interface PaymentFeePolicy {
@@ -71,6 +72,44 @@ export const onlineProcessors = [
   "360Payments",
   "Helcim",
 ];
+
+export function activeOnlineProcessor(db: Database) {
+  const provider = String(db.replica.preferences.primaryProcessor || "");
+  return onlineProcessors.includes(provider) &&
+    db.replica.preferences[`integration.${provider}`] === true
+    ? provider
+    : "";
+}
+
+export function receivePendingPayment(
+  db: Database,
+  payment: Payment,
+  actor?: string,
+) {
+  if (payment.status !== "Pending") return;
+  const invoice = db.invoices.find((row) => row.id === payment.invoiceId);
+  if (
+    !invoice ||
+    !Number.isFinite(payment.amount) ||
+    payment.amount <= 0 ||
+    payment.amount > invoiceBalanceDue(invoice)
+  )
+    throw new Error(
+      "Payment must be greater than zero and cannot exceed the balance due.",
+    );
+  validatePaymentProvider(db, payment);
+  if (payment.method === "Account Credit") {
+    const customer = db.customers.find((row) => row.id === invoice.customerId);
+    if (!customer || (customer.credit ?? 0) < payment.amount)
+      throw new Error("The customer has insufficient account credit.");
+    customer.credit = roundMoney((customer.credit ?? 0) - payment.amount);
+  }
+  payment.status = "Received";
+  payment.version = (payment.version || 1) + 1;
+  invoice.paid = roundMoney(invoice.paid + payment.amount);
+  invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
+  recordInvoicePaymentChange(invoice, actor);
+}
 
 export function boundPaymentProvider(
   payment: Pick<Payment, "feePolicy" | "provider">,

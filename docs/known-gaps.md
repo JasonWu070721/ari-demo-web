@@ -20,6 +20,7 @@
 
 | 範圍 | 目前證據與後續比對內容 |
 | --- | --- |
+| 訂金與結清 | `raw/deep/seventh-runtime-operational.json` 的 Request a deposit 頁記錄金額、Description、服務商提示，並說明數位發票將顯示 Pay Deposit。`raw/deep/eighth-runtime-gap-direct-core.json` 的 Mark As Paid 視窗記錄全額收款、八種方式與 Open Payments page。研究未實際送出這些付款。原站在服務商離線時能否保存、請求重開／取代、手續費認列時點、第三方交易與結算回應均待驗證。Demo 採用的規則見 [訂金到尾款](features/payments-accounting.md#訂金到尾款)。 |
 | 像素級介面 | 本地研究主要為文字、JSON 及 accessibility snapshot。相同 ARI 版本的桌面／手機截圖可用於逐項核對字型、間距、圖示、Kendo widget 及局部工具列排列。 |
 | 原站提交後行為 | 部分研究操作只安全開啟表單與選單。預約轉單後的精確計價、重複開立與改綁規則，以及 provider 回應仍須可重現的原站 runtime 證據。 |
 | 地區與 provider 深層設定 | 現有示範整合、POS、付款連接及測試已可操作，原站各國家／地區專有欄位與帳戶細節仍可逐頁比對。 |

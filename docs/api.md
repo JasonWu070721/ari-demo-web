@@ -129,6 +129,12 @@
 
 `GET /payment-receipts/:id` 接受收據 ID 或付款 ID，回傳 `receipt` 快照及 PDF 用 `export`。`POST /templates/render` 的 Payment target 需要 Payments.View。費用、狀態及退款語意見 [付款文件](features/payments-accounting.md)。
 
+| 收款操作 | 合約 |
+| --- | --- |
+| `POST /invoices/:id/deposit-request` | 店員需 Payments.Create。接受 `amount`、選填 `description`、`requestId`。新增回 201 Pending Payment，原請求重送回 200。內容不同或已有另一筆待收請求回 409。 |
+| `POST /client-portal/:id/pay-deposit` | 車主傳入 `customerId`、`paymentId`、`expectedVersion`、含費用的 `chargedAmount`。成功回 200 與原付款 ID、Received 狀態。車主、發票或訂金不符回 404。付款關閉、費用或版本變更、餘額不足回 409。 |
+| `POST /invoices/:id/payments` | 店員需 Payments.Create。快速結清使用 `fullBalance: true`、畫面餘額 `amount`、八種快速方式之一及 `requestId`。餘額變更回 409。一般部分付款可收至兩位小數。 |
+
 ## 通用資源與設定
 
 `/records/:resource` 提供清單與新建，`/records/:resource/:id` 提供編輯，`/records/:resource/:id/actions` 執行資源特有操作。實際資源與欄位由 [resources](../lib/replica.ts) 定義，會計、行銷、分期、提醒等優先使用各自的專用 API。

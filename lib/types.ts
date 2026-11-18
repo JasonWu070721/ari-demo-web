@@ -252,6 +252,7 @@ export interface Part {
 }
 
 export interface Payment {
+  depositRequest?: { amount: number; description: string; requestedAt: string };
   version?: number;
   checkNumber?: string;
   cardLast4?: string;

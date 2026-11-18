@@ -2,8 +2,7 @@ import { readDocumentItems } from "./editor-helpers";
 import { normalizeReminder } from "@/lib/service-reminders";
 import { reconcileServiceNotifications } from "@/lib/notifications";
 import { validEmailAddresses } from "@/lib/email-addresses";
-import { canReceivePayment } from "@/lib/payments";
-import { validatePaymentProvider } from "@/lib/payment-operations";
+import { receivePendingPayment } from "@/lib/payment-operations";
 import { documentSettings } from "@/lib/document-settings";
 import { discountAmount, type DiscountRule } from "@/lib/document-pricing";
 import {
@@ -41,7 +40,13 @@ import { saveCampaign, sendCampaign } from "./campaign-handlers";
 import { financingAction } from "./financing-handlers";
 import { validateContacts } from "@/lib/campaigns";
 import { isWorkOrderStatus, workOrderStatuses } from "@/lib/workflow";
-import { lastPaymentDate, netPaymentAmount } from "@/lib/payments";
+import {
+  invoiceBalanceDue,
+  lastPaymentDate,
+  netPaymentAmount,
+  pendingDepositRequest,
+  roundMoney,
+} from "@/lib/payments";
 import { delay, HttpResponse } from "msw";
 import { mockHttp as http } from "./http";
 import {
@@ -556,36 +561,11 @@ export const replicaHandlers = [
     const payment = db.payments.find((p) => p.id === params.id);
     if (!payment) return failure("Record not found.", 404);
     if (payment.status !== "Pending") return HttpResponse.json(payment);
-    const invoice = db.invoices.find((i) => i.id === payment.invoiceId);
-    if (!invoice || payment.amount > invoice.total - invoice.paid)
-      return failure(
-        "Payment must be greater than zero and cannot exceed the balance due.",
-      );
-    const customer = db.customers.find((c) => c.id === invoice.customerId);
-    if (!canReceivePayment(invoice))
-      return failure("This invoice status does not allow new payments.");
     try {
-      validatePaymentProvider(db, payment);
+      receivePendingPayment(db, payment, requestActor()?.name);
     } catch (error) {
-      return failure(
-        error instanceof Error
-          ? error.message
-          : "Connect the payment processor before receiving payment.",
-      );
+      return failure((error as Error).message);
     }
-    if (
-      payment.method === "Account Credit" &&
-      (!customer || (customer.credit ?? 0) < payment.amount)
-    )
-      return failure("The customer has insufficient account credit.");
-    if (payment.method === "Account Credit" && customer)
-      customer.credit =
-        Math.round(((customer.credit ?? 0) - payment.amount) * 100) / 100;
-    invoice.paid = Math.round((invoice.paid + payment.amount) * 100) / 100;
-    recordInvoicePaymentChange(invoice, requestActor()?.name);
-    payment.status = "Received";
-    payment.version = Number(payment.version || 1) + 1;
-    invoice.paidAt = lastPaymentDate(db.payments, invoice.id);
     recordLog(db, "Payment recorded.", "Payments");
     saveDatabase(db);
     return HttpResponse.json(payment);
@@ -597,36 +577,72 @@ export const replicaHandlers = [
       const invoice = db.invoices.find(
         (i) => i.id === params.id && i.kind === "Invoice",
       );
-      const body = (await request.json()) as { amount: number };
+      if (!invoice) return failure("Invoice not found.", 404);
+      const body = (await request.json()) as Record<string, unknown> | null;
       if (
-        !invoice ||
+        !body ||
+        typeof body.amount !== "number" ||
+        (body.description !== undefined &&
+          typeof body.description !== "string") ||
+        (body.requestId !== undefined && typeof body.requestId !== "string")
+      )
+        return failure("Complete all required fields.");
+      const description = body.description?.trim() || "";
+      const requestId = body.requestId?.trim() || "";
+      const previous =
+        requestId &&
+        db.payments.find(
+          (row) => row.invoiceId === invoice.id && row.requestId === requestId,
+        );
+      if (previous) {
+        if (
+          previous.depositRequest &&
+          previous.depositRequest.amount === body.amount &&
+          previous.depositRequest.description === description
+        )
+          return HttpResponse.json(previous);
+        return failure(
+          "This request identifier was already used for different details.",
+          409,
+        );
+      }
+      if (
         !Number.isFinite(body.amount) ||
         body.amount <= 0 ||
-        body.amount > invoice.total - invoice.paid
+        body.amount !== roundMoney(body.amount) ||
+        body.amount > invoiceBalanceDue(invoice)
       )
         return failure(
           "Payment must be greater than zero and cannot exceed the balance due.",
         );
-      if (!canReceivePayment(invoice))
-        return failure("This invoice status does not allow new payments.");
-      const existing = db.payments.find(
-        (p) =>
-          p.invoiceId === invoice.id &&
-          p.method === "Deposit" &&
-          p.status === "Pending",
-      );
-      if (existing) return HttpResponse.json(existing);
+      const existing = pendingDepositRequest(db.payments, invoice.id);
+      if (existing) {
+        if (
+          !requestId &&
+          existing.amount === body.amount &&
+          (existing.depositRequest?.description ?? "") === description
+        )
+          return HttpResponse.json(existing);
+        return failure(
+          "This invoice already has a pending deposit request.",
+          409,
+        );
+      }
+      const requestedAt = localDate();
       const payment = {
         id: newId("payment"),
         invoiceId: invoice.id,
         amount: body.amount,
         method: "Deposit" as const,
         status: "Pending" as const,
-        createdAt: localDate(),
-        notes: "模擬訂金請求，等待確認收款。",
+        version: 1,
+        createdAt: requestedAt,
+        requestId: requestId || undefined,
+        depositRequest: { amount: body.amount, description, requestedAt },
+        notes: description || "維修訂金",
       };
       db.payments.unshift(payment);
-      recordLog(db, "Mock deposit requested", "Payments");
+      recordLog(db, "已建立訂金請求", "Payments");
       saveDatabase(db);
       return HttpResponse.json(payment, { status: 201 });
     },

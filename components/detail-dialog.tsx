@@ -26,12 +26,13 @@ import { workflow, columnForOrder, workOrderStatuses } from "@/lib/workflow";
 
 import Link from "next/link";
 import { InvoiceStatusControl } from "./invoice-status-control";
+import { InvoiceCollectionActions } from "./invoice-collection-actions";
 import { publicInvoiceStatus } from "@/lib/invoice-status";
 import { DocumentOutput } from "./document-output";
 
 import { useI18n } from "./i18n-provider";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -422,15 +423,22 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
   const balance =
     invoice.kind === "Estimate" ? invoice.total : invoiceBalanceDue(invoice);
   const payments = db.payments.filter((p) => p.invoiceId === invoice.id);
+  const paymentAttempt = useRef({ key: "", id: "" });
   async function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    await action.run(
+    const amount = Number(data.get("amount"));
+    const method = data.get("method");
+    const key = JSON.stringify([invoice.id, invoice.paid, amount, method]);
+    if (paymentAttempt.current.key !== key)
+      paymentAttempt.current = { key, id: crypto.randomUUID() };
+    const saved = await action.run(
       `/invoices/${invoice.id}/payments`,
       "POST",
-      { amount: Number(data.get("amount")), method: data.get("method") },
+      { amount, method, requestId: paymentAttempt.current.id },
       "Payment recorded. The invoice balance has been updated.",
     );
+    if (saved) paymentAttempt.current.key = "";
   }
   return (
     <>
@@ -497,7 +505,8 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                 <strong>{money(balance)}</strong>
               </div>
             </div>
-            {balance > 0 ? (
+            <InvoiceCollectionActions invoice={invoice} />
+            {balance > 0 && hasAccess(session, "Payments", "Create") && (
               <div className="payment-section no-print">
                 <div className="section-title-icon">
                   <CreditCard size={18} />
@@ -515,9 +524,9 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                       <input
                         name="amount"
                         type="number"
-                        min="1"
+                        min="0.01"
                         max={balance}
-                        step="1"
+                        step="0.01"
                         required
                         defaultValue={balance}
                       />
@@ -542,49 +551,12 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
                   </button>
                 </form>
               </div>
-            ) : (
+            )}
+            {balance === 0 && invoice.paid >= invoice.total && (
               <div className="paid-message">
                 <Check size={18} />
                 {t("All paid. Thank you for keeping things moving.")}
               </div>
-            )}
-            {balance > 0 && (
-              <details className="deposit-request no-print">
-                <summary className="button">{t("Request Deposit")}</summary>
-                <form
-                  method="post"
-                  action={`/api/v1/invoices/${invoice.id}/deposit-request`}
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    const data = new FormData(event.currentTarget);
-                    await action.run(
-                      `/invoices/${invoice.id}/deposit-request`,
-                      "POST",
-                      { amount: Number(data.get("amount")) },
-                      "Mock deposit requested",
-                    );
-                  }}
-                >
-                  <Field label={t("Deposit amount")}>
-                    <input
-                      name="amount"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      max={balance}
-                      defaultValue={Math.min(balance, 1000)}
-                      required
-                    />
-                  </Field>
-                  <button
-                    className="button primary"
-                    disabled={action.busy}
-                    type="submit"
-                  >
-                    {t("Send mock request")}
-                  </button>
-                </form>
-              </details>
             )}
             {payments.length > 0 && (
               <div className="detail-section">

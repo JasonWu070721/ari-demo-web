@@ -7,8 +7,11 @@ import { money } from "@/lib/format";
 import {
   canReceivePayment,
   invoiceBalanceDue,
+  isDepositRequest,
   onlinePaymentFee,
+  pendingDepositRequest,
 } from "@/lib/payments";
+import { activeOnlineProcessor } from "@/lib/payment-operations";
 import { useI18n } from "./i18n-provider";
 import { useWorkspace } from "./workspace-provider";
 import { Badge, Field, PageHeading } from "./ui";
@@ -55,6 +58,21 @@ export function ClientPortal() {
   );
   const selected =
     documents.find((row) => row.id === documentId) || documents[0];
+  const deposit =
+    selected?.kind === "Invoice" &&
+    (pendingDepositRequest(db.payments, selected.id) ||
+      db.payments.find(
+        (row) =>
+          row.invoiceId === selected.id &&
+          isDepositRequest(row) &&
+          row.status === "Received",
+      ));
+  const online =
+    Boolean(activeOnlineProcessor(db)) &&
+    db.replica.preferences.hidePayNow !== true;
+  const depositCharge = deposit
+    ? onlinePaymentFee(db.replica.preferences, deposit.amount).chargedAmount
+    : 0;
   const chat = db.replica.records.chats.find(
     (row) => row.customerId === customer,
   );
@@ -146,6 +164,53 @@ export function ClientPortal() {
           <section className="panel portal-document-content">
             {selected ? (
               <>
+                {deposit && (
+                  <section
+                    className="portal-deposit"
+                    aria-label={t("Deposit request")}
+                  >
+                    <div className="section-title-icon">
+                      <strong>
+                        {t("Deposit request")} · {money(deposit.amount)}
+                      </strong>
+                      <Badge status={deposit.status || "Pending"} />
+                    </div>
+                    <p>{deposit.notes}</p>
+                    {deposit.status === "Pending" &&
+                      (deposit.amount > invoiceBalanceDue(selected) ? (
+                        <p>
+                          {t(
+                            "The requested deposit exceeds the remaining balance.",
+                          )}
+                        </p>
+                      ) : !online ? (
+                        <p>
+                          {t(
+                            "Online payment is unavailable. Contact the shop.",
+                          )}
+                        </p>
+                      ) : (
+                        <button
+                          className="button primary"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(
+                              `/client-portal/${selected.id}/pay-deposit`,
+                              {
+                                customerId: customer,
+                                paymentId: deposit.id,
+                                expectedVersion: deposit.version || 1,
+                                chargedAmount: depositCharge,
+                              },
+                            )
+                          }
+                        >
+                          <CreditCard size={15} />
+                          {t("Pay deposit")} · {money(depositCharge)}
+                        </button>
+                      ))}
+                  </section>
+                )}
                 <div className="portal-document-actions">
                   {selected.kind === "Estimate" ? (
                     <form
@@ -181,13 +246,7 @@ export function ClientPortal() {
                     db.replica.preferences.hidePayNow !== true && (
                       <button
                         className="button primary"
-                        disabled={
-                          busy ||
-                          !db.replica.preferences.primaryProcessor ||
-                          !db.replica.preferences[
-                            `integration.${db.replica.preferences.primaryProcessor}`
-                          ]
-                        }
+                        disabled={busy || !online}
                         title={t(
                           "Online payment uses the shop’s active processor.",
                         )}
@@ -195,7 +254,7 @@ export function ClientPortal() {
                           void run(`/invoices/${selected.id}/payments`, {
                             amount: invoiceBalanceDue(selected),
                             method: "Online Payment",
-                            requestId: `portal-${selected.id}-${selected.paid}`,
+                            requestId: `portal-${selected.id}-${selected.version || 1}-${selected.paid}`,
                           })
                         }
                       >

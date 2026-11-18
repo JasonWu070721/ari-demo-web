@@ -1,5 +1,7 @@
 "use client";
 import { ReminderEditor } from "./service-reminders-workspace";
+import { InvoiceCollectionActions } from "./invoice-collection-actions";
+import { canReceivePayment } from "@/lib/payments";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -602,10 +604,11 @@ export function WorkOrderOperations({
       )}
       {tab === "Payments" && (
         <>
+          {invoice && <InvoiceCollectionActions invoice={invoice} />}
           <div className="record-actions">
             {invoice &&
               hasAccess(session, "Payments", "Create") &&
-              invoice.total > invoice.paid && (
+              canReceivePayment(invoice) && (
                 <button
                   className="button primary"
                   onClick={() => setDialog("payment")}
