@@ -217,7 +217,8 @@
   .offlineConfirmed,
   .onlineUnconfirmed,
   .onlineConfirmed,
-  .onlineCancelled
+  .onlineCancelled,
+  .offlineCancelled
 ):global(.legend-dot) {
   background: var(--appointment-border);
 }

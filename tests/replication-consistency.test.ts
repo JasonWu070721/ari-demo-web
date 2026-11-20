@@ -13,7 +13,11 @@ import {
   appointmentEnd,
   readAppointmentSchedule,
 } from "../lib/appointment-time";
-import { calendarAppointments } from "../lib/appointment-list";
+import {
+  appointmentCalendarState,
+  calendarAppointments,
+} from "../lib/appointment-list";
+import { appointmentReminderChoices } from "../lib/appointment-options";
 import { bookingConfiguration } from "../lib/booking";
 import {
   changeLineCustomer,
@@ -132,6 +136,158 @@ async function appointment() {
     201,
   );
 }
+
+test("an SMS-only Tuesday appointment moves its reminder to Wednesday and withdraws it on cancellation", async () => {
+  await call("/preferences", "PATCH", {
+    emailReminders: true,
+    smsReminders: true,
+  });
+  const vehicle = getDatabase().vehicles[0];
+  const tuesday = shiftDate(localDate(), 14 + ((9 - new Date().getDay()) % 7));
+  const thursday = shiftDate(tuesday, 2);
+  const row = await call<Appointment>(
+    "/editor/appointments",
+    "POST",
+    {
+      customerId: vehicle.customerId,
+      vehicleId: vehicle.id,
+      service: "冬季冷車啟動檢查",
+      date: tuesday,
+      time: "10:00",
+      duration: 60,
+      status: "Unconfirmed",
+      confirmed: true,
+      emailReminder: false,
+      smsReminder: true,
+    },
+    201,
+  );
+  assert.equal(row.confirmed, false);
+  assert.equal(
+    appointmentCalendarState({ ...row, confirmed: true }),
+    "offlineUnconfirmed",
+  );
+  const reminders = () =>
+    getDatabase().replica.notifications!.filter(
+      (item) =>
+        item.reference === row.id && item.kind === "Appointment reminder",
+    );
+  const queued = () => reminders().filter((item) => item.status === "Queued");
+  const due = (date: string) =>
+    new Date(shiftDate(date, -1) + "T09:00:00").toISOString();
+  assert.deepEqual(
+    queued().map((item) => [item.channel, item.scheduledAt]),
+    [["SMS", due(tuesday)]],
+  );
+  const firstId = queued()[0].id;
+  const statusPath = "/appointments/" + row.id;
+  const editPath = "/editor/appointments/" + row.id;
+  const confirmed = await call<Appointment>(statusPath, "PATCH", {
+    status: "Confirmed",
+  });
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(appointmentCalendarState(confirmed), "offlineConfirmed");
+  assert.equal(queued()[0].id, firstId);
+  await call(editPath, "PATCH", {
+    date: thursday,
+    expectedStatus: "Confirmed",
+  });
+  await call(editPath, "PATCH", { date: thursday });
+  assert.deepEqual(
+    queued().map((item) => [item.channel, item.scheduledAt]),
+    [["SMS", due(thursday)]],
+  );
+  assert.equal(
+    reminders().find((item) => item.id === firstId)?.status,
+    "Cancelled",
+  );
+  assert.equal(reminders().length, 2);
+  const cancelled = await call<Appointment>(statusPath, "PATCH", {
+    status: "Cancelled",
+  });
+  assert.equal(cancelled.confirmed, false);
+  assert.equal(appointmentCalendarState(cancelled), "offlineCancelled");
+  await call(
+    editPath,
+    "PATCH",
+    { status: "Confirmed", expectedStatus: "Confirmed" },
+    409,
+  );
+  await call("/notifications/process", "POST", { asOf: due(thursday) });
+  assert.deepEqual(
+    reminders().map((item) => [item.channel, item.status, item.attempts]),
+    [
+      ["SMS", "Cancelled", 0],
+      ["SMS", "Cancelled", 0],
+    ],
+  );
+  await call("/notifications/" + firstId + "/deliver", "POST", {}, 409);
+});
+
+test("shop settings gate independent channel choices and legacy opt-outs survive partial edits", async () => {
+  const db = getDatabase();
+  const legacy = await appointment();
+  const record = db.appointments.find((item) => item.id === legacy.id)!;
+  delete record.emailReminder;
+  delete record.smsReminder;
+  record.reminder = false;
+  const path = "/editor/appointments/" + record.id;
+  assert.deepEqual(appointmentReminderChoices(record), {
+    emailReminder: false,
+    smsReminder: false,
+  });
+  await call("/preferences", "PATCH", {
+    emailReminders: true,
+    smsReminders: false,
+  });
+  const reminders = () =>
+    getDatabase().replica.notifications!.filter(
+      (item) =>
+        item.reference === record.id && item.kind === "Appointment reminder",
+    );
+  const queued = () =>
+    reminders()
+      .filter((item) => item.status === "Queued")
+      .map((item) => item.channel);
+  const sms = await call<Appointment>(path, "PATCH", { smsReminder: true });
+  assert.deepEqual(appointmentReminderChoices(sms), {
+    emailReminder: false,
+    smsReminder: true,
+  });
+  assert.deepEqual(queued(), []);
+  await call("/preferences", "PATCH", { smsReminders: true });
+  assert.deepEqual(queued(), ["SMS"]);
+  await call(path, "PATCH", { emailReminder: true });
+  assert.deepEqual(queued().sort(), ["Email", "SMS"]);
+  await call(
+    path,
+    "PATCH",
+    { smsReminder: false, expectedEmailReminder: false },
+    409,
+  );
+  await call(path, "PATCH", { smsReminder: "false" }, 422);
+  await call(path, "PATCH", { smsReminder: false });
+  assert.deepEqual(queued(), ["Email"]);
+  const email = reminders().find((item) => item.channel === "Email")!;
+  await call("/notifications/" + email.id + "/deliver", "POST", {
+    expectedVersion: email.version,
+  });
+  await call(path, "PATCH", { reminder: false });
+  assert.deepEqual(queued(), []);
+  assert.equal(
+    reminders().find((item) => item.id === email.id)?.status,
+    "Sent",
+  );
+  const checkedIn = await call<Appointment>(path, "PATCH", {
+    status: "Checked in",
+    confirmed: false,
+  });
+  assert.equal(checkedIn.confirmed, true);
+  assert.equal(
+    (await call<Appointment>(path, "PATCH", { confirmed: false })).status,
+    "Checked in",
+  );
+});
 
 test("an overnight shop appointment releases its exact last slot after rescheduling", async () => {
   const db = getDatabase();

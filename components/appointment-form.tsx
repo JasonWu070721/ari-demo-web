@@ -9,9 +9,14 @@ import {
 import { localDate } from "@/lib/format";
 import { appointmentFields, type RecordValue } from "@/lib/replica";
 import type { Appointment } from "@/lib/types";
+import {
+  appointmentReminderChoices,
+  shopAppointmentReminders,
+} from "@/lib/appointment-options";
 import { useI18n } from "./i18n-provider";
 import { RecordForm } from "./record-form";
 import { Field } from "./ui";
+import { useWorkspace } from "./workspace-provider";
 
 export function AppointmentForm({
   title,
@@ -25,6 +30,8 @@ export function AppointmentForm({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const { db } = useWorkspace();
+  const shop = shopAppointmentReminders(db.replica.preferences);
   const rangeId = useId();
   const [original] = useState(() => {
     const schedule = {
@@ -36,6 +43,8 @@ export function AppointmentForm({
     return {
       start: `${schedule.date}T${schedule.time}`,
       end: appointmentEnd(schedule),
+      status: initial?.status,
+      reminders: initial?.id ? appointmentReminderChoices(initial) : shop,
     };
   });
   const [start, setStart] = useState(original.start);
@@ -46,7 +55,7 @@ export function AppointmentForm({
     <RecordForm
       title={title}
       fields={appointmentFields}
-      initial={{ ...initial }}
+      initial={{ ...initial, ...original.reminders }}
       onClose={onClose}
       onSave={async (values) => {
         if (!valid)
@@ -58,7 +67,13 @@ export function AppointmentForm({
           endDate: end.slice(0, 10),
           endTime: end.slice(11),
           ...(initial?.id
-            ? { expectedStart: original.start, expectedEnd: original.end }
+            ? {
+                expectedStart: original.start,
+                expectedEnd: original.end,
+                ...(original.status && { expectedStatus: original.status }),
+                expectedEmailReminder: original.reminders.emailReminder,
+                expectedSmsReminder: original.reminders.smsReminder,
+              }
             : {}),
         });
       }}
@@ -101,6 +116,18 @@ export function AppointmentForm({
             : t("Choose an end date and time after the start.")}
         </output>
       </div>
+      {(!shop.emailReminder || !shop.smsReminder) && (
+        <p className="muted">
+          {t("Disabled in shop reminder settings: {channels}.", {
+            channels: [
+              !shop.emailReminder && t("Email"),
+              !shop.smsReminder && t("SMS"),
+            ]
+              .filter(Boolean)
+              .join(" / "),
+          })}
+        </p>
+      )}
     </RecordForm>
   );
 }

@@ -5,6 +5,10 @@ import {
   readAppointmentSchedule,
 } from "@/lib/appointment-time";
 import { readDocumentItems } from "./editor-helpers";
+import {
+  appointmentReminderChoices,
+  readAppointmentOptions,
+} from "@/lib/appointment-options";
 import { normalizeReminder } from "@/lib/service-reminders";
 import { reconcileServiceNotifications } from "@/lib/notifications";
 import { validEmailAddresses } from "@/lib/email-addresses";
@@ -1255,6 +1259,7 @@ export const replicaHandlers = [
         const record = {
           ...data,
           ...schedule,
+          ...readAppointmentOptions(body, db.replica.preferences),
           ...(body.requestId && body.workOrderId
             ? { operationRequestId: String(body.requestId) }
             : {}),
@@ -1440,6 +1445,19 @@ export const replicaHandlers = [
         body.archived !== (current as WorkOrder).archived;
       if (resource === "appointments") {
         const appointment = current as Database["appointments"][number];
+        const reminders = appointmentReminderChoices(appointment);
+        if (
+          (body.expectedStatus !== undefined &&
+            body.expectedStatus !== appointment.status) ||
+          (body.expectedEmailReminder !== undefined &&
+            body.expectedEmailReminder !== reminders.emailReminder) ||
+          (body.expectedSmsReminder !== undefined &&
+            body.expectedSmsReminder !== reminders.smsReminder)
+        )
+          return failure(
+            "This appointment changed. Reopen it before saving.",
+            409,
+          );
         if (
           (body.expectedStart !== undefined &&
             body.expectedStart !== `${appointment.date}T${appointment.time}`) ||
@@ -1467,7 +1485,12 @@ export const replicaHandlers = [
           )
         )
           return failure("Choose the job’s customer and vehicle.");
-        Object.assign(appointment, data, schedule, {
+        const options = readAppointmentOptions(
+          body,
+          db.replica.preferences,
+          appointment,
+        );
+        Object.assign(appointment, data, schedule, options, {
           updatedAt: new Date().toISOString(),
         });
         reconcileAppointmentNotifications(
@@ -2294,12 +2317,11 @@ export const replicaHandlers = [
       service: String(service.name),
       ...readAppointmentSchedule({ date, time, duration }),
       technician: "",
-      status: (preferences.bookingAutoConfirm
-        ? "Confirmed"
-        : "Unconfirmed") as Database["appointments"][number]["status"],
-      confirmed: preferences.bookingAutoConfirm === true,
+      ...readAppointmentOptions(
+        { confirmed: preferences.bookingAutoConfirm === true },
+        preferences,
+      ),
       source: "Online" as const,
-      reminder: preferences.emailReminders === true,
       notes: cleanText(body.notes),
     };
     db.appointments.push(appointment);
@@ -2317,6 +2339,8 @@ export const replicaHandlers = [
       customerId,
     });
     recordLog(db, "Mock online booking", "Appointments");
+    reconcileAppointmentNotifications(db, appointment);
+    await captureNotificationTemplates(db);
     saveDatabase(db);
     return HttpResponse.json(appointment, { status: 201 });
   }),

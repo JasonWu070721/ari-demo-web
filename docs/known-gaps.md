@@ -16,6 +16,7 @@
 | 分析及共用工具 | 月圖表、利潤分項、Excel、批次 QuickBooks、500 筆匯入、7 天回收期限及清空 | [分析](features/dashboard-reports.md)、[設定](features/settings-templates.md) |
 | 檢查及互動 | 專用模板外觀、聲明覆寫、相機／圖庫、Leads 月／年期間 | [排程與檢查](features/scheduling-inspections-reminders.md)、[互動](features/engagement-team-diagnostics.md) |
 | 跨日預約 | 櫃台可輸入確切的開始與結束日期時間、調整交車時間。行事曆與車主可預約時段使用相同區間 | [跨日預約與改期](features/scheduling-inspections-reminders.md#跨日預約與改期) |
+| 預約確認與提醒 | 清單、詳情與行事曆共用確認狀態，每筆預約可分別選 Email 與簡訊。改期及取消後可查同一筆的通知歷史 | [預約確認與提醒管道](features/scheduling-inspections-reminders.md#預約確認與提醒管道) |
 
 ## 仍需原站證據與驗收的範圍
 
@@ -26,6 +27,7 @@
 | 原站提交後行為 | 部分研究操作只安全開啟表單與選單。預約轉單後的精確計價、重複開立與改綁規則，以及 provider 回應仍須可重現的原站 runtime 證據。 |
 | 地區與 provider 深層設定 | 現有示範整合、POS、付款連接及測試已可操作，原站各國家／地區專有欄位與帳戶細節仍可逐頁比對。 |
 | 預約排程 | 原站表單可查到起訖日期時間及 Booking Duration。原站跨夜是否扣除休息時間、相接時段的容量判定、櫃台超額改期與衝突提示仍待實際提交驗證。Scheduler 拖曳與裝置掃描細節也待驗證。 |
+| 預約提醒 | 原站表單可查到前一天的 Email／SMS 獨立選項。原站如何決定預設勾選、店家與單筆設定衝突時的優先順序、寄送時刻與時區、改期或取消後的歷史處理，以及舊確認旗標衝突的判定，均待提交與通知紀錄佐證。 |
 | 裝置矩陣 | 本輪驗收涵蓋 Chromium 桌面與手機尺寸。原生相機選擇器依裝置提供，其他瀏覽器與裝置的互動需各自驗收。 |
 
 ## Demo 執行邊界

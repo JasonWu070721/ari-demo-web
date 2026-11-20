@@ -1,6 +1,8 @@
 # ARI Demo 專案文件索引
 
-這份索引供開發者與 AI 查閱本專案的已實作功能、操作流程、資料合約及驗證方式。文件盤點日期為 2026-11-18，擴充資料版本為 `replica.schemaVersion = 13`。預約、工單與帳單的跨入口操作見 [排程文件](features/scheduling-inspections-reminders.md)，驗證結果與可重現入口集中於 [驗證文件](verification.md)。
+這份索引供開發者與 AI 查閱本專案的已實作功能、操作流程、資料合約及驗證方式。文件盤點日期為 2026-11-20，擴充資料版本為 `replica.schemaVersion = 14`。預約、工單與帳單的跨入口操作見 [排程文件](features/scheduling-inspections-reminders.md)，驗證結果與可重現入口集中於 [驗證文件](verification.md)。
+
+櫃台確認預約、替單筆預約選擇前一天提醒，以及改期或取消後核對通知紀錄的操作，見 [預約確認與提醒管道](features/scheduling-inspections-reminders.md#預約確認與提醒管道)。
 
 從工單請求訂金、在車主入口付款，再回櫃台結清尾款的操作與原站證據，見 [訂金到尾款](features/payments-accounting.md#訂金到尾款)。
 

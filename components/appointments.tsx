@@ -511,6 +511,7 @@ function AppointmentsContent({
                               }
                             </strong>
                             <span lang="zh-Hant">{a.service}</span>
+                            <span className="sr-only">{t(a.status)}</span>
                           </button>
                         );
                       },
@@ -730,6 +731,7 @@ function MonthCalendar({
                 >
                   <span>{appointment.time}</span>
                   <strong>{appointment.service}</strong>
+                  <span className="sr-only">{t(appointment.status)}</span>
                 </button>
               ))}
           </section>

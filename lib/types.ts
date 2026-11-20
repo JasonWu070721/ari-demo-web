@@ -227,6 +227,8 @@ export interface Appointment {
   confirmed?: boolean;
   color?: string;
   reminder?: boolean;
+  emailReminder?: boolean;
+  smsReminder?: boolean;
 }
 
 export interface Part {

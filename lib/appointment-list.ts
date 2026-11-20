@@ -1,4 +1,5 @@
 import type { Appointment } from "./types";
+import { isAppointmentConfirmed } from "./appointment-options";
 import type { BookingConfiguration } from "./booking";
 import {
   appointmentDayInterval,
@@ -61,6 +62,7 @@ export const appointmentListPeriods = [
 export const appointmentCalendarStates = [
   { key: "offlineUnconfirmed", label: "Offline Unconfirmed" },
   { key: "offlineConfirmed", label: "Offline Confirmed" },
+  { key: "offlineCancelled", label: "Offline Canceled" },
   { key: "onlineUnconfirmed", label: "Online Unconfirmed" },
   { key: "onlineConfirmed", label: "Online Confirmed" },
   { key: "onlineCancelled", label: "Online Canceled" },
@@ -71,9 +73,7 @@ export function appointmentCalendarState(appointment: Appointment) {
     return appointment.source === "Online"
       ? "onlineCancelled"
       : "offlineCancelled";
-  const confirmed =
-    appointment.confirmed === true ||
-    ["Confirmed", "Checked in", "Completed"].includes(appointment.status);
+  const confirmed = isAppointmentConfirmed(appointment.status);
   if (appointment.source === "Online")
     return confirmed ? "onlineConfirmed" : "onlineUnconfirmed";
   return confirmed ? "offlineConfirmed" : "offlineUnconfirmed";

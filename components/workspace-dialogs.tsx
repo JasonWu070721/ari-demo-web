@@ -185,12 +185,7 @@ function NotificationsDialog() {
         icon: Wrench,
       })),
     ...db.appointments
-      .filter(
-        (row) =>
-          row.source === "Online" &&
-          !row.confirmed &&
-          row.status !== "Cancelled",
-      )
+      .filter((row) => row.source === "Online" && row.status === "Unconfirmed")
       .map((row) => ({
         id: row.id,
         kind: "appointment" as const,

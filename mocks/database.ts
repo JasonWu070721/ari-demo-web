@@ -1,4 +1,8 @@
 import { purgeExpiredTrash } from "@/lib/trash";
+import {
+  appointmentReminderChoices,
+  isAppointmentConfirmed,
+} from "@/lib/appointment-options";
 import { serviceDistanceInterval, vehicleOdometerUnit } from "@/lib/odometer";
 import { ensurePaymentReceipts } from "@/lib/payment-receipts";
 import { normalizeOdometerUnit } from "@/lib/odometer";
@@ -9,7 +13,7 @@ import { localDate, shiftDate } from "@/lib/format";
 import { createInventoryState } from "@/lib/stock";
 import { createWorkflow } from "@/lib/workflow";
 import { upgradeCampaign } from "@/lib/campaigns";
-import type { Database } from "@/lib/types";
+import type { Appointment, Database } from "@/lib/types";
 import { createSeed, DATABASE_VERSION } from "./seed";
 import { createReplicaSeed } from "./replica-seed";
 import {
@@ -672,6 +676,18 @@ function migrate(database: Database) {
         inheritLineTaxSource(database, item, draft.values.customerId),
       );
   }
+  if (database.replica.schemaVersion < 14) {
+    const trashed = database.replica.trash
+      .filter((entry) => entry.resource === "appointments")
+      .map((entry) => entry.record as unknown as Appointment);
+    for (const appointment of [...database.appointments, ...trashed]) {
+      const choices = appointmentReminderChoices(appointment);
+      Object.assign(appointment, choices, {
+        confirmed: isAppointmentConfirmed(appointment.status),
+        reminder: choices.emailReminder || choices.smsReminder,
+      });
+    }
+  }
   purgeExpiredTrash(database);
   for (const role of database.replica.records.roles) {
     if (
@@ -688,7 +704,7 @@ function migrate(database: Database) {
         ),
       ];
   }
-  database.replica.schemaVersion = 13;
+  database.replica.schemaVersion = 14;
   return database;
 }
 

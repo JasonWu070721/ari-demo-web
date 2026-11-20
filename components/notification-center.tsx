@@ -116,7 +116,7 @@ export function NotificationCenter({ reference }: { reference?: string }) {
                         {t(row.kind)}
                         <small className="cell-detail">{row.subject}</small>
                       </td>
-                      <td>{row.channel}</td>
+                      <td>{t(row.channel)}</td>
                       <td>{row.recipient || t("Missing recipient")}</td>
                       <td>
                         {dateLabel(row.scheduledAt, {

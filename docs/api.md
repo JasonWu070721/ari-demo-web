@@ -59,6 +59,10 @@
 
 `POST /editor/appointments` 與 `PATCH /editor/appointments/:id` 接收 `date`、`time`、`endDate`、`endTime`。例如 12 月 7 日 15:30 到 12 月 8 日 10:00，回應的 `duration` 為 1110。明確起訖優先於傳入的時長，結束早於或等於開始、無效日期或時間回傳 422。舊格式仍可用開始時間與 `duration`。編輯器送出開啟時的 `expectedStart`、`expectedEnd`，格式為 `YYYY-MM-DDTHH:mm`，其他視窗先改期時回傳 409。
 
+預約編輯器接收布林欄位 `emailReminder` 與 `smsReminder`。例如 `{"emailReminder":false,"smsReminder":true}` 表示單筆只選簡訊。PATCH 省略的管道保留原值。舊 payload 的 `reminder` 仍可同時設定兩個管道，明確提供的單一管道值優先。布林欄位格式錯誤回傳 422。編輯器同時送出 `expectedStatus`、`expectedEmailReminder` 與 `expectedSmsReminder`，資料已由其他操作變更時回傳 409。
+
+`PATCH /appointments/:id` 以 `status` 更新狀態，可帶 `expectedStatus` 檢查舊值。建立、改期及取消的回應已包含這次變更，相關提醒在同一次 MSW 寫入中更新。每筆提醒在 `replica.notifications` 以 `reference` 關聯預約，`kind` 為 `Appointment reminder`。取消的紀錄再呼叫 `POST /notifications/:id/deliver` 會回傳 409。[預約確認與提醒管道](features/scheduling-inspections-reminders.md#預約確認與提醒管道)
+
 `GET /booking/availability` 及 `POST /booking` 共同計算所選服務整段時間的同時占用量。接續預約可以從前一筆結束的分鐘開始。送出時容量已滿會回傳 409。操作見 [跨日預約與改期](features/scheduling-inspections-reminders.md#跨日預約與改期)。
 
 `POST /appointments/:id/work-order` 建立帶有預約客戶、車輛、預定日、技師和備註的工單。`POST /appointments/:id/document` 接收 `{ "kind": "Estimate" }` 或 `{ "kind": "Invoice" }`，使用已關聯工單的工料與價格，或者由未轉工單的預約建立初始工資項目。兩個入口皆以 201 回傳新記錄，以 200 回傳既有關聯記錄。取消的預約若尚無對應記錄，回傳 422。

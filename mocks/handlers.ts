@@ -34,6 +34,11 @@ import { requestActor } from "./access";
 import { addActivity } from "@/lib/activity";
 import { bookingHandlers } from "./booking-handlers";
 import { readAppointmentSchedule } from "@/lib/appointment-time";
+import {
+  appointmentStatuses,
+  isAppointmentConfirmed,
+  readAppointmentOptions,
+} from "@/lib/appointment-options";
 import { appointmentDocumentHandlers } from "./appointment-document-handlers";
 import { reportHandlers } from "./report-handlers";
 import { createJobDocument, jobCardHandlers } from "./job-card-handlers";
@@ -556,13 +561,19 @@ export const handlers = [
       (body.endTime === undefined && !positive(body.duration))
     )
       return invalid("A service, valid date, time and duration are required.");
-    let schedule;
+    const db = getDatabase();
+    let schedule, options;
     try {
       schedule = readAppointmentSchedule(body);
+      options = readAppointmentOptions(
+        body,
+        db.replica.preferences,
+        undefined,
+        "Confirmed",
+      );
     } catch (error) {
       return invalid((error as Error).message);
     }
-    const db = getDatabase();
     const appointment: Appointment = {
       id: id("appointment"),
       customerId: text(body.customerId),
@@ -571,9 +582,11 @@ export const handlers = [
       ...schedule,
       technician: text(body.technician),
       notes: text(body.notes),
-      status: "Confirmed",
+      ...options,
     };
     db.appointments.push(appointment);
+    reconcileAppointmentNotifications(db, appointment);
+    await captureNotificationTemplates(db);
     saveDatabase(db);
     return HttpResponse.json(appointment, { status: 201 });
   }),
@@ -583,20 +596,15 @@ export const handlers = [
     const db = getDatabase();
     const appointment = db.appointments.find((a) => a.id === params.id);
     if (!appointment) return invalid("Appointment not found.", 404);
+    const status = appointmentStatuses.find((value) => value === body.status);
+    if (!status) return invalid("Choose a valid appointment status.");
     if (
-      ![
-        "Unconfirmed",
-        "Confirmed",
-        "Checked in",
-        "Completed",
-        "Cancelled",
-      ].includes(String(body.status))
+      body.expectedStatus !== undefined &&
+      body.expectedStatus !== appointment.status
     )
-      return invalid("Choose a valid appointment status.");
-    appointment.status = body.status as Appointment["status"];
-    appointment.confirmed = !["Unconfirmed", "Cancelled"].includes(
-      appointment.status,
-    );
+      return invalid("This appointment changed. Reopen it before saving.", 409);
+    appointment.status = status;
+    appointment.confirmed = isAppointmentConfirmed(status);
     reconcileAppointmentNotifications(db, appointment);
     await captureNotificationTemplates(db);
     saveDatabase(db);

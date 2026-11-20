@@ -16,6 +16,7 @@ import { vehicleOdometerUnit } from "@/lib/odometer";
 import { InventoryCostHistory } from "./inventory-cost-history";
 import { NotificationCenter } from "./notification-center";
 import { appointmentEnd, appointmentMinutes } from "@/lib/appointment-time";
+import { appointmentReminderChoices } from "@/lib/appointment-options";
 import { WorkOrderOperations } from "./work-order-operations";
 import {
   appointmentDocument,
@@ -1288,6 +1289,7 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
   const order = appointmentWorkOrder(db, appointment);
   const start = `${appointment.date}T${appointment.time}`;
   const end = appointmentEnd(appointment);
+  const reminders = appointmentReminderChoices(appointment);
   const canConvert =
     appointment.status !== "Cancelled" &&
     hasAccess(session, "Appointments", "Edit");
@@ -1339,6 +1341,17 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
               {t("{count} minutes", { count: appointmentMinutes(start, end) })}
             </strong>
           </span>
+          <span>
+            {t("Selected day-before reminders")}
+            <strong>
+              {[
+                reminders.emailReminder && t("Email"),
+                reminders.smsReminder && t("SMS"),
+              ]
+                .filter(Boolean)
+                .join(" / ") || t("No reminders selected")}
+            </strong>
+          </span>
         </div>
         <div className="detail-section">
           <h3>{t("Appointment notes")}</h3>
@@ -1346,11 +1359,11 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
             {appointment.notes || t("No notes added yet.")}
           </p>
         </div>
+        <NotificationCenter reference={appointment.id} />
         {appointment.status !== "Cancelled" &&
           appointment.status !== "Completed" && (
             <div className="detail-section">
               <h3>{t("Manage appointment")}</h3>
-              <NotificationCenter reference={appointment.id} />
               <div className="appointment-manage-actions">
                 {appointment.status === "Unconfirmed" && (
                   <button
@@ -1360,7 +1373,10 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
                       action.run(
                         `/appointments/${appointment.id}`,
                         "PATCH",
-                        { status: "Confirmed" },
+                        {
+                          status: "Confirmed",
+                          expectedStatus: appointment.status,
+                        },
                         "Appointment confirmed.",
                       )
                     }
@@ -1376,7 +1392,10 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
                       action.run(
                         `/appointments/${appointment.id}`,
                         "PATCH",
-                        { status: "Checked in" },
+                        {
+                          status: "Checked in",
+                          expectedStatus: appointment.status,
+                        },
                         "Customer checked in.",
                       )
                     }
@@ -1393,7 +1412,10 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
                       action.run(
                         `/appointments/${appointment.id}`,
                         "PATCH",
-                        { status: "Completed" },
+                        {
+                          status: "Completed",
+                          expectedStatus: appointment.status,
+                        },
                         "Appointment marked as completed.",
                       )
                     }
@@ -1409,7 +1431,10 @@ function AppointmentDetail({ appointment }: { appointment: Appointment }) {
                     action.run(
                       `/appointments/${appointment.id}`,
                       "PATCH",
-                      { status: "Cancelled" },
+                      {
+                        status: "Cancelled",
+                        expectedStatus: appointment.status,
+                      },
                       "Appointment cancelled.",
                     )
                   }

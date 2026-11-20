@@ -4,7 +4,7 @@
 
 ## 儲存與版本
 
-核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 13。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
+核心 `Database.version` 為 1，擴充模型使用 `replica.schemaVersion`，目前為 14。[mocks/database.ts](../mocks/database.ts) 負責初始化、遷移與保存。
 
 | 位置 | 名稱與用途 |
 | --- | --- |
@@ -29,7 +29,7 @@
 | Invoice | kind `Invoice`／`Estimate`、number、total、paid、status、dueAt、version | DOC-03、PAY-02 |
 | LineItem | type `Part`／`Labor`、name／description、quantity／price／cost、partId／serviceId、unit、pricingMode／hours／rate／fixedRate、taxable／taxRateSource／customTaxRate／taxRate、declined | DOC-04～06 |
 | Payment | invoiceId、amount、method、status、createdAt、requestId、transactionId、receiptId、退款、費用政策 feePolicy、checkNumber、cardLast4／cardBrand、version | PAY-01～05 |
-| Appointment | 客戶／車輛、開始與結束日期時間、總分鐘數、技師、服務、狀態、關聯文件 | SCH-01～04 |
+| Appointment | 客戶／車輛、開始與結束日期時間、總分鐘數、技師、服務、status、emailReminder、smsReminder、關聯文件 | SCH-01～04 |
 | Part | SKU、名稱、類別、數量、最低量、售價、成本、供應商與倉位 | INV-01～06 |
 
 `DocumentOptions` 共用折扣規則、稅額、其他費用、模板、政策、揭露回答、簽名、里程、檢查 ID、文件日期與 PO 編號。
@@ -124,3 +124,9 @@
 舊複製工單的同名工資若缺少正確 ID 對照，活動顯示 Unassigned，可在 Activities 逐筆重新指派。缺少對照的項目保留原 task 資料，新增明確 ID 的指派後即可正常追蹤。
 
 文件時間輸入保留秒及毫秒。表單值對應既有時間時保存原時間字串，API 明確指定的新時間沿用原合約格式。付款收據修訂另保存修訂前 transactionId，分次 POS 的合併收據列出各次實際交易編號。
+
+## Schema 14 與預約提醒
+
+每筆預約保存 `status`、`emailReminder` 與 `smsReminder`。相容欄位 `confirmed` 隨狀態更新，Confirmed、Checked in、Completed 為 true，Unconfirmed、Cancelled 為 false。`reminder` 表示至少選了一種前一天提醒。
+
+升級時一併處理有效預約與回收桶中的預約。舊 `confirmed` 與 `status` 衝突時採用狀態。缺少個別管道時，舊 `reminder: false` 代表兩種皆不選，舊值為 true 或缺漏時保留原先可由店家啟用兩種提醒的行為。既有明確管道值優先保留。每次排程仍須店家啟用同一管道。[預約欄位規則](../lib/appointment-options.ts)

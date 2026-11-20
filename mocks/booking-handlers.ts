@@ -1,4 +1,5 @@
 import { readAppointmentSchedule } from "@/lib/appointment-time";
+import { readAppointmentOptions } from "@/lib/appointment-options";
 import { normalizeOdometerUnit } from "@/lib/odometer";
 import { captureNotificationTemplates } from "@/lib/notifications";
 import { recordLeadEvent } from "@/lib/leads";
@@ -281,12 +282,11 @@ export const bookingHandlers = [
           duration: selection.duration,
         }),
         technician: "",
-        status: preferences.bookingAutoConfirm ? "Confirmed" : "Unconfirmed",
-        confirmed: preferences.bookingAutoConfirm === true,
+        ...readAppointmentOptions(
+          { confirmed: preferences.bookingAutoConfirm === true },
+          preferences,
+        ),
         source: "Online",
-        reminder:
-          preferences.emailReminders === true ||
-          preferences.smsReminders === true,
         bookingData: JSON.stringify(extra),
         notes: Object.entries(extra)
           .filter(([, value]) => value)

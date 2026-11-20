@@ -9,6 +9,7 @@ import { api, ApiError } from "@/lib/api";
 import { bookingConfiguration, type BookingField } from "@/lib/booking";
 import { localDate, money, shiftDate } from "@/lib/format";
 import type { Appointment } from "@/lib/types";
+import { isAppointmentConfirmed } from "@/lib/appointment-options";
 import { useWorkspace } from "./workspace-provider";
 import { useI18n } from "./i18n-provider";
 import { Dialog, Field, PageHeading } from "./ui";
@@ -172,7 +173,7 @@ export function BookingPage() {
             </p>
             <p>
               {t(
-                done.confirmed
+                isAppointmentConfirmed(done.status)
                   ? "Your demo appointment is confirmed."
                   : "Your demo appointment is awaiting confirmation.",
               )}

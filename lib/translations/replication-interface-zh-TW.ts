@@ -16,6 +16,15 @@ export const replicationInterfaceZhTW: Record<string, string> = {
     "線上預約與店內預約會顯示在同一份行事曆。開啟預約後，可確認預約、更新狀態，或建立工單、估價單與帳單。",
   "Offline Unconfirmed": "店內預約・待確認",
   "Offline Confirmed": "店內預約・已確認",
+  "Offline Canceled": "店內預約・已取消",
+  "Email reminder the day before": "預約前一天以電子郵件提醒",
+  "SMS reminder the day before": "預約前一天以簡訊提醒",
+  "Disabled in shop reminder settings: {channels}.":
+    "店家目前停用的提醒管道為{channels}。",
+  "Selected day-before reminders": "已選擇的前一天提醒",
+  "No reminders selected": "未選擇提醒",
+  "This appointment changed. Reopen it before saving.":
+    "這筆預約已變更，請重新開啟後再儲存。",
   "Online Unconfirmed": "線上預約・待確認",
   "Online Confirmed": "線上預約・已確認",
   "Online Canceled": "線上預約・已取消",

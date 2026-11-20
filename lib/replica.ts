@@ -1,4 +1,5 @@
 import { permissionOptions } from "./permissions";
+import { appointmentStatuses } from "./appointment-options";
 import { paymentTerms } from "./business-rules";
 import type { TemplateJob, TemplateRevision } from "./templates";
 
@@ -1378,7 +1379,7 @@ export const appointmentFields: RecordField[] = [
   vehicle,
   { key: "service", label: "Service", required: true },
   { key: "technician", label: "Technician" },
-  status(["Unconfirmed", "Confirmed", "Checked in", "Completed", "Cancelled"]),
+  status([...appointmentStatuses]),
   {
     key: "source",
     label: "Source",
@@ -1387,12 +1388,15 @@ export const appointmentFields: RecordField[] = [
     default: "Offline",
   },
   {
-    key: "confirmed",
-    label: "Appointment confirmed",
+    key: "emailReminder",
+    label: "Email reminder the day before",
     type: "checkbox",
-    default: true,
   },
-  { key: "reminder", label: "Automatic email reminder", type: "checkbox" },
+  {
+    key: "smsReminder",
+    label: "SMS reminder the day before",
+    type: "checkbox",
+  },
   {
     key: "color",
     label: "Color",

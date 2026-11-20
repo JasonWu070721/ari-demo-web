@@ -1,4 +1,5 @@
 import { validEmailAddresses } from "./email-addresses";
+import { appointmentReminderChoices } from "./appointment-options";
 import type { Appointment, Database } from "./types";
 import type { DemoRecord } from "./replica";
 import { localDate, shiftDate } from "./format";
@@ -109,6 +110,7 @@ export function reconcileAppointmentNotifications(
   const schedule = `${appointment.date}T${appointment.time}:${appointment.service}:${appointment.duration}`;
   const revision = `${schedule}:${appointment.status}`;
   const channels = ["Email", "SMS"] as const;
+  const choices = appointmentReminderChoices(appointment);
   const wanted = new Set<string>();
   for (const channel of channels) {
     const recipient =
@@ -144,7 +146,7 @@ export function reconcileAppointmentNotifications(
     if (
       !cancelled &&
       appointment.date >= localDate() &&
-      appointment.reminder !== false &&
+      choices[channel === "Email" ? "emailReminder" : "smsReminder"] &&
       p[channel === "Email" ? "emailReminders" : "smsReminders"] === true
     ) {
       const key = `appointment:${appointment.id}:${schedule}:${channel}`;
