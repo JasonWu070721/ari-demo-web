@@ -69,6 +69,12 @@
 
 轉單需要 Appointments.Edit 及目標模組的 Create 權限。從已關聯工單帶入工料另需 Work orders.View。既有單據可依各自模組的 View 權限從介面開啟。從工單呼叫 `/work-orders/:id/invoice` 或其建立報價動作時，也會查找同一預約流程的單據。
 
+## 電話預約建檔
+
+客戶、車輛、預約分別送出 `POST /editor/customers`、`POST /editor/vehicles`、`POST /editor/appointments`。每次新增表單產生一個 `requestId`，重試同次操作使用同一個值。首次建立回傳 201，重送成功的請求回傳 200 與既有記錄。車輛重送若更換車主回傳 409，另一個新增請求使用既有車牌回傳 422。預約的車主與車輛必須配對。
+
+編輯預約可附上開啟表單當時的 `expectedCustomerId`、`expectedVehicleId` 與 `expectedWorkOrderId`（尚無工單時為空字串）。其中一項已變更就回傳 409。線上預約換車主時會清除舊的指定電話與信箱，待送通知依新車主資料更新。同一位車主編輯其他欄位時保留預約原本的聯絡方式。[電話預約操作](features/scheduling-inspections-reminders.md#電話預約建檔)
+
 ## 草稿與衝突恢復
 
 `POST /document-drafts` 保存完整 `DocumentDraftValues`，包含表單 fields、工料、折扣規則、其他費用稅額、客戶／車輛、揭露回答、里程單位及檢查連結。更新草稿傳 `expectedVersion`。`sourceVersion` 保存開啟原件時的版本，擁有者由 session 決定。

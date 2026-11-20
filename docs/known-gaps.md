@@ -17,11 +17,13 @@
 | 檢查及互動 | 專用模板外觀、聲明覆寫、相機／圖庫、Leads 月／年期間 | [排程與檢查](features/scheduling-inspections-reminders.md)、[互動](features/engagement-team-diagnostics.md) |
 | 跨日預約 | 櫃台可輸入確切的開始與結束日期時間、調整交車時間。行事曆與車主可預約時段使用相同區間 | [跨日預約與改期](features/scheduling-inspections-reminders.md#跨日預約與改期) |
 | 預約確認與提醒 | 清單、詳情與行事曆共用確認狀態，每筆預約可分別選 Email 與簡訊。改期及取消後可查同一筆的通知歷史 | [預約確認與提醒管道](features/scheduling-inspections-reminders.md#預約確認與提醒管道) |
+| 電話預約建檔 | 可在未送出的預約內依電話查客戶、依車牌或 VIN 查車、新增客戶或名下車輛。完成或取消建檔均可回到原預約 | [電話預約建檔](features/scheduling-inspections-reminders.md#電話預約建檔) |
 
 ## 仍需原站證據與驗收的範圍
 
 | 範圍 | 目前證據與後續比對內容 |
 | --- | --- |
+| 電話預約建檔 | 2026-06-30 的原站記錄顯示兩個選擇器、搜尋欄位和新增入口。建檔送出後是否自動選回、改選車主時的車輛篩選、返回時保留哪些欄位，以及取消預約是否保留已儲存的 CRM 資料，均待原站實際操作驗證。 |
 | 訂金與結清 | `raw/deep/seventh-runtime-operational.json` 的 Request a deposit 頁記錄金額、Description、服務商提示，並說明數位發票將顯示 Pay Deposit。`raw/deep/eighth-runtime-gap-direct-core.json` 的 Mark As Paid 視窗記錄全額收款、八種方式與 Open Payments page。研究未實際送出這些付款。原站在服務商離線時能否保存、請求重開／取代、手續費認列時點、第三方交易與結算回應均待驗證。Demo 採用的規則見 [訂金到尾款](features/payments-accounting.md#訂金到尾款)。 |
 | 像素級介面 | 本地研究主要為文字、JSON 及 accessibility snapshot。相同 ARI 版本的桌面／手機截圖可用於逐項核對字型、間距、圖示、Kendo widget 及局部工具列排列。 |
 | 原站提交後行為 | 部分研究操作只安全開啟表單與選單。預約轉單後的精確計價、重複開立與改綁規則，以及 provider 回應仍須可重現的原站 runtime 證據。 |

@@ -37,6 +37,8 @@ import { translate, defaultLocale } from "../lib/i18n";
 import { receiptContext, findPaymentReceipt } from "../lib/payment-receipts";
 import type {
   Appointment,
+  Customer,
+  Vehicle,
   Invoice,
   WorkOrder,
   LineItem,
@@ -136,6 +138,190 @@ async function appointment() {
     201,
   );
 }
+
+test("phone intake retries reuse one customer, one owned vehicle, one appointment and one SMS", async () => {
+  await call("/preferences", "PATCH", {
+    emailReminders: true,
+    smsReminders: true,
+    bookingConfirmationEmail: false,
+    bookingConfirmationSMS: false,
+  });
+  const customerInput = {
+    name: "許若棠",
+    phone: "0900006123",
+    requestId: crypto.randomUUID(),
+  };
+  const customer = await call<Customer>(
+    "/editor/customers",
+    "POST",
+    customerInput,
+    201,
+  );
+  assert.equal(
+    (await call<Customer>("/editor/customers", "POST", customerInput)).id,
+    customer.id,
+  );
+  const vehicleInput = {
+    customerId: customer.id,
+    plate: "示範-六一二",
+    make: "示範汽車",
+    model: "旅行車",
+    year: 2023,
+    requestId: crypto.randomUUID(),
+  };
+  const vehicle = await call<Vehicle>(
+    "/editor/vehicles",
+    "POST",
+    vehicleInput,
+    201,
+  );
+  assert.equal(
+    (await call<Vehicle>("/editor/vehicles", "POST", vehicleInput)).id,
+    vehicle.id,
+  );
+  const other = getDatabase().vehicles.find(
+    (row) => row.customerId !== customer.id,
+  )!;
+  await call(
+    "/editor/vehicles",
+    "POST",
+    { ...vehicleInput, customerId: other.customerId },
+    409,
+  );
+  await call(
+    "/editor/vehicles",
+    "POST",
+    { ...vehicleInput, requestId: crypto.randomUUID() },
+    422,
+  );
+  const thursday = shiftDate(
+    localDate(),
+    14 + ((11 - new Date().getDay()) % 7),
+  );
+  const booking = {
+    customerId: customer.id,
+    vehicleId: vehicle.id,
+    service: "煞車異音檢查",
+    date: thursday,
+    time: "10:00",
+    duration: 60,
+    emailReminder: false,
+    smsReminder: true,
+    requestId: crypto.randomUUID(),
+  };
+  await call(
+    "/editor/appointments",
+    "POST",
+    { ...booking, vehicleId: other.id },
+    422,
+  );
+  const saved = await call<Appointment>(
+    "/editor/appointments",
+    "POST",
+    booking,
+    201,
+  );
+  assert.equal(
+    (await call<Appointment>("/editor/appointments", "POST", booking)).id,
+    saved.id,
+  );
+  const db = getDatabase();
+  assert.equal(
+    db.customers.filter(
+      (row) => row.operationRequestId === customerInput.requestId,
+    ).length,
+    1,
+  );
+  assert.equal(
+    db.vehicles.filter((row) => row.customerId === customer.id).length,
+    1,
+  );
+  assert.equal(
+    db.appointments.filter((row) => row.customerId === customer.id).length,
+    1,
+  );
+  const notifications = db.replica.notifications!.filter(
+    (row) => row.reference === saved.id,
+  );
+  assert.deepEqual(
+    notifications.map((row) => [
+      row.kind,
+      row.channel,
+      row.recipient,
+      row.status,
+      row.scheduledAt,
+    ]),
+    [
+      [
+        "Appointment reminder",
+        "SMS",
+        customer.phone,
+        "Queued",
+        new Date(shiftDate(thursday, -1) + "T09:00:00").toISOString(),
+      ],
+    ],
+  );
+  const job = await call<WorkOrder>(
+    `/appointments/${saved.id}/work-order`,
+    "POST",
+    {},
+    201,
+  );
+  const replay = await call<Appointment>("/editor/appointments", "POST", booking);
+  assert.deepEqual([replay.id, replay.workOrderId], [saved.id, job.id]);
+  await call(
+    `/editor/appointments/${saved.id}`,
+    "PATCH",
+    { expectedWorkOrderId: "", notes: "舊表單的留言" },
+    409,
+  );
+});
+
+test("a reassigned appointment uses its new owner's contact and a stale form cannot switch it back", async () => {
+  await call("/preferences", "PATCH", { smsReminders: true });
+  const saved = await appointment();
+  const db = getDatabase();
+  const stored = db.appointments.find((row) => row.id === saved.id)!;
+  stored.contactPhone = "0900006555";
+  const vehicle = db.vehicles.find(
+    (row) => row.customerId !== saved.customerId,
+  )!;
+  const customer = db.customers.find((row) => row.id === vehicle.customerId)!;
+  const previous = {
+    expectedCustomerId: saved.customerId,
+    expectedVehicleId: saved.vehicleId,
+  };
+  const path = "/editor/appointments/" + saved.id;
+  const retained = await call<Appointment>(path, "PATCH", {
+    ...previous,
+    notes: "車主到店前請聯絡。",
+  });
+  assert.equal(retained.contactPhone, "0900006555");
+  const revised = await call<Appointment>(path, "PATCH", {
+    ...previous,
+    customerId: customer.id,
+    vehicleId: vehicle.id,
+    smsReminder: true,
+  });
+  assert.equal(revised.contactPhone, undefined);
+  await call(
+    path,
+    "PATCH",
+    { ...previous, customerId: saved.customerId, vehicleId: saved.vehicleId },
+    409,
+  );
+  const sms = db.replica.notifications!.filter(
+    (row) =>
+      row.reference === saved.id &&
+      row.kind === "Appointment reminder" &&
+      row.channel === "SMS" &&
+      row.status === "Queued",
+  );
+  assert.deepEqual(
+    sms.map((row) => [row.customerId, row.recipient]),
+    [[customer.id, customer.phone]],
+  );
+});
 
 test("an SMS-only Tuesday appointment moves its reminder to Wednesday and withdraws it on cancellation", async () => {
   await call("/preferences", "PATCH", {

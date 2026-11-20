@@ -10,6 +10,7 @@ export const orderStatuses = [
 export type OrderStatus = string;
 
 export interface Customer {
+  operationRequestId?: string;
   latitude?: number;
   longitude?: number;
   updatedAt?: string;
@@ -40,6 +41,7 @@ export interface Customer {
 }
 
 export interface Vehicle {
+  operationRequestId?: string;
   updatedAt?: string;
   doors?: number;
   category?: string;
@@ -204,6 +206,7 @@ export interface Invoice extends DocumentOptions {
 }
 
 export interface Appointment {
+  operationRequestId?: string;
   contactEmail?: string;
   contactPhone?: string;
   id: string;

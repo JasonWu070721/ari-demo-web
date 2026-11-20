@@ -1235,12 +1235,14 @@ export const replicaHandlers = [
     const db = getDatabase();
     try {
       const body = (await request.json()) as Record<string, unknown>;
+      const requestId =
+        typeof body.requestId === "string" ? body.requestId.trim() : "";
       if (resource === "appointments") {
-        if (body.requestId && body.workOrderId) {
+        if (requestId) {
           const existing = db.appointments.find(
             (row) =>
-              (row as unknown as DemoRecord).operationRequestId ===
-                body.requestId && row.workOrderId === body.workOrderId,
+              row.operationRequestId === requestId &&
+              (!body.workOrderId || row.workOrderId === body.workOrderId),
           );
           if (existing) return HttpResponse.json(existing);
         }
@@ -1260,9 +1262,7 @@ export const replicaHandlers = [
           ...data,
           ...schedule,
           ...readAppointmentOptions(body, db.replica.preferences),
-          ...(body.requestId && body.workOrderId
-            ? { operationRequestId: String(body.requestId) }
-            : {}),
+          ...(requestId && { operationRequestId: requestId }),
           id: newId("appointment"),
           createdAt: localDate(),
         };
@@ -1357,6 +1357,21 @@ export const replicaHandlers = [
         return HttpResponse.json(invoice, { status: 201 });
       }
       if (!(resource in coreFields)) return failure("Module not found.", 404);
+      const intakeRequest =
+        requestId && (resource === "customers" || resource === "vehicles");
+      if (intakeRequest) {
+        const existing = db[resource].find(
+          (row) => row.operationRequestId === requestId,
+        );
+        if (existing) {
+          if (
+            "customerId" in existing &&
+            existing.customerId !== body.customerId
+          )
+            return failure("This vehicle belongs to another customer.", 409);
+          return HttpResponse.json(existing);
+        }
+      }
       const fields = coreFields[resource as keyof typeof coreFields];
       const data = readFields(
         db,
@@ -1385,7 +1400,12 @@ export const replicaHandlers = [
         )
       )
         return failure("An item with this SKU already exists.");
-      const record = { ...data, id: newId(resource), createdAt: localDate() };
+      const record = {
+        ...data,
+        id: newId(resource),
+        createdAt: localDate(),
+        ...(intakeRequest && { operationRequestId: requestId }),
+      };
       (
         db[resource as "customers" | "vehicles" | "parts"] as unknown as Record<
           string,
@@ -1447,6 +1467,12 @@ export const replicaHandlers = [
         const appointment = current as Database["appointments"][number];
         const reminders = appointmentReminderChoices(appointment);
         if (
+          (body.expectedWorkOrderId !== undefined &&
+            body.expectedWorkOrderId !== (appointment.workOrderId || "")) ||
+          (body.expectedCustomerId !== undefined &&
+            body.expectedCustomerId !== appointment.customerId) ||
+          (body.expectedVehicleId !== undefined &&
+            body.expectedVehicleId !== appointment.vehicleId) ||
           (body.expectedStatus !== undefined &&
             body.expectedStatus !== appointment.status) ||
           (body.expectedEmailReminder !== undefined &&
@@ -1490,6 +1516,10 @@ export const replicaHandlers = [
           db.replica.preferences,
           appointment,
         );
+        if (data.customerId !== appointment.customerId) {
+          delete appointment.contactPhone;
+          delete appointment.contactEmail;
+        }
         Object.assign(appointment, data, schedule, options, {
           updatedAt: new Date().toISOString(),
         });

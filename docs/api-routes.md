@@ -253,22 +253,22 @@
 | PATCH | `/records/:resource/:id` | [replica-handlers.ts L849](../mocks/replica-handlers.ts) |
 | POST | `/records/:resource/:id/actions` | [replica-handlers.ts L1016](../mocks/replica-handlers.ts) |
 | POST | `/editor/:resource` | [replica-handlers.ts L1232](../mocks/replica-handlers.ts) |
-| PATCH | `/editor/:resource/:id` | [replica-handlers.ts L1404](../mocks/replica-handlers.ts) |
-| POST | `/delete-records` | [replica-handlers.ts L1621](../mocks/replica-handlers.ts) |
-| PATCH | `/preferences` | [replica-handlers.ts L1738](../mocks/replica-handlers.ts) |
-| POST | `/email/test` | [replica-handlers.ts L1839](../mocks/replica-handlers.ts) |
-| POST | `/integrations/:provider/sync` | [replica-handlers.ts L1857](../mocks/replica-handlers.ts) |
-| POST | `/import` | [replica-handlers.ts L1907](../mocks/replica-handlers.ts) |
-| POST | `/trash/:id/restore` | [replica-handlers.ts L1976](../mocks/replica-handlers.ts) |
-| DELETE | `/trash` | [replica-handlers.ts L2053](../mocks/replica-handlers.ts) |
-| DELETE | `/trash/:id` | [replica-handlers.ts L2061](../mocks/replica-handlers.ts) |
-| POST | `/diagnostics/lookup` | [replica-handlers.ts L2067](../mocks/replica-handlers.ts) |
-| GET | `/obd/live` | [replica-handlers.ts L2116](../mocks/replica-handlers.ts) |
-| POST | `/obd/clear` | [replica-handlers.ts L2133](../mocks/replica-handlers.ts) |
-| GET | `/vehicle-info/:id` | [replica-handlers.ts L2140](../mocks/replica-handlers.ts) |
-| POST | `/labor-guides/assist` | [replica-handlers.ts L2159](../mocks/replica-handlers.ts) |
-| POST | `/labor-guides/work-order` | [replica-handlers.ts L2175](../mocks/replica-handlers.ts) |
-| POST | `/booking` | [replica-handlers.ts L2213](../mocks/replica-handlers.ts) |
+| PATCH | `/editor/:resource/:id` | [replica-handlers.ts L1424](../mocks/replica-handlers.ts) |
+| POST | `/delete-records` | [replica-handlers.ts L1651](../mocks/replica-handlers.ts) |
+| PATCH | `/preferences` | [replica-handlers.ts L1768](../mocks/replica-handlers.ts) |
+| POST | `/email/test` | [replica-handlers.ts L1869](../mocks/replica-handlers.ts) |
+| POST | `/integrations/:provider/sync` | [replica-handlers.ts L1887](../mocks/replica-handlers.ts) |
+| POST | `/import` | [replica-handlers.ts L1937](../mocks/replica-handlers.ts) |
+| POST | `/trash/:id/restore` | [replica-handlers.ts L2006](../mocks/replica-handlers.ts) |
+| DELETE | `/trash` | [replica-handlers.ts L2083](../mocks/replica-handlers.ts) |
+| DELETE | `/trash/:id` | [replica-handlers.ts L2091](../mocks/replica-handlers.ts) |
+| POST | `/diagnostics/lookup` | [replica-handlers.ts L2097](../mocks/replica-handlers.ts) |
+| GET | `/obd/live` | [replica-handlers.ts L2146](../mocks/replica-handlers.ts) |
+| POST | `/obd/clear` | [replica-handlers.ts L2163](../mocks/replica-handlers.ts) |
+| GET | `/vehicle-info/:id` | [replica-handlers.ts L2170](../mocks/replica-handlers.ts) |
+| POST | `/labor-guides/assist` | [replica-handlers.ts L2189](../mocks/replica-handlers.ts) |
+| POST | `/labor-guides/work-order` | [replica-handlers.ts L2205](../mocks/replica-handlers.ts) |
+| POST | `/booking` | [replica-handlers.ts L2243](../mocks/replica-handlers.ts) |
 
 ## report-handlers.ts
 

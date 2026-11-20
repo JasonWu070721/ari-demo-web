@@ -127,6 +127,8 @@
 
 ## Schema 14 與預約提醒
 
+櫃台建立的 `Customer`、`Vehicle` 與 `Appointment` 可保存 `operationRequestId`，供同一次建檔重試時找回原記錄。舊資料可省略此欄，沿用 Schema 14。車主線上預約沿用自身的 `requestId`。未送出的電話預約保存在開啟中的表單，已儲存的客戶與車輛則各自寫入工作區。
+
 每筆預約保存 `status`、`emailReminder` 與 `smsReminder`。相容欄位 `confirmed` 隨狀態更新，Confirmed、Checked in、Completed 為 true，Unconfirmed、Cancelled 為 false。`reminder` 表示至少選了一種前一天提醒。
 
 升級時一併處理有效預約與回收桶中的預約。舊 `confirmed` 與 `status` 衝突時採用狀態。缺少個別管道時，舊 `reminder: false` 代表兩種皆不選，舊值為 true 或缺漏時保留原先可由店家啟用兩種提醒的行為。既有明確管道值優先保留。每次排程仍須店家啟用同一管道。[預約欄位規則](../lib/appointment-options.ts)

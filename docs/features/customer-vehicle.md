@@ -12,6 +12,8 @@
 | 車輛 | 車主、類型、車牌、VIN、廠牌、車型、年份、規格、引擎、傳動、里程與單位、顏色、標籤、車隊及延後維修備註 | [types.ts](../../lib/types.ts)、[odometer.ts](../../lib/odometer.ts) |
 | 詳情中心 | 關聯記錄與帶入客戶／車輛的新增操作 | [detail-hubs.tsx](../../components/detail-hubs.tsx)、[detail-dialog.tsx](../../components/detail-dialog.tsx) |
 
+櫃台也能從電話預約就地建立客戶或名下車輛，沿用相同 CRM 與建立權限。已儲存的客戶和車輛可在這兩個清單繼續編輯。查找、取消與回到預約的方式見 [電話預約建檔](scheduling-inspections-reminders.md#電話預約建檔)。
+
 ## 客戶詳情工作流程
 
 開啟客戶列後，可查看聯絡資料、關聯車輛與歷史工單。詳情中心提供關聯文件、保養提醒、對話、抵用金及建立工單／報價／發票／預約的入口。可用操作依角色 Create／Edit 權限顯示。

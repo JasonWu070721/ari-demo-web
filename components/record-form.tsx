@@ -23,10 +23,12 @@ export function RecordFields({
   fields,
   values,
   onChange,
+  fieldAction,
 }: {
   fields: RecordField[];
   values: Record<string, RecordValue>;
   onChange: (key: string, value: RecordValue) => void;
+  fieldAction?: (field: RecordField) => ReactNode;
 }) {
   const { t } = useI18n();
   const { db } = useWorkspace();
@@ -322,6 +324,7 @@ export function RecordFields({
                   />
                 )}
               </Field>
+              {fieldAction?.(field)}
             </div>
           );
         })}
@@ -369,6 +372,7 @@ export function RecordForm({
   const [error, setError] = useState("");
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -380,7 +384,12 @@ export function RecordForm({
     }
   }
   return (
-    <Dialog title={title} wide onClose={onClose}>
+    <Dialog
+      title={title}
+      wide
+      onClose={onClose}
+      onRequestClose={busy ? () => {} : undefined}
+    >
       {(resource === "customers" || resource === "vehicles") && (
         <RecordAssistants
           resource={resource}
@@ -414,7 +423,12 @@ export function RecordForm({
           )}
         </div>
         <div className="dialog-footer">
-          <button className="button" type="button" onClick={onClose}>
+          <button
+            className="button"
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+          >
             {t("Cancel")}
           </button>
           <button className="button primary" type="submit" disabled={busy}>

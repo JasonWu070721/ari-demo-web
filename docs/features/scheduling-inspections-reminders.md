@@ -14,6 +14,16 @@
 
 主要來源為 [appointments.tsx](../../components/appointments.tsx)、[booking.ts](../../lib/booking.ts)、[booking-handlers.ts](../../mocks/booking-handlers.ts) 及 [appointment-document-handlers.ts](../../mocks/appointment-document-handlers.ts)。
 
+## 電話預約建檔
+
+在「預約 → 新增預約」填好時段、維修項目、技師、備註及提醒後，按「查找或新增客戶」。輸入姓名、電話、地址或標籤即可選取客戶。用電話查無資料時按「新增客戶」，剛輸入的電話會帶入表單。儲存後回到原預約，客戶欄會選取剛建立的人。
+
+按「查找或新增車輛」可用車牌、VIN、廠牌、車型或車隊單位編號查找。選好客戶後，清單只顯示該客戶的車。先從車輛查起則會帶入車主。既有車主可再新增一輛車，車主欄會鎖定。以完整 VIN 查無資料時，新增表單會帶入該 VIN。改選另一位客戶會清除先前的車輛。已連結工單的預約沿用工單上的車主與車輛。
+
+例如先填週四 10:00 至 11:00「煞車異音檢查」，只勾簡訊。中途取消新增車輛，已填的預約與客戶選擇都會保留，試填的車牌會捨棄。完成建車後再儲存預約，通知紀錄即可查到週三 09:00 排給該車主的一則簡訊。客戶和車輛在各自按下儲存時寫入 CRM，之後取消整張預約仍可在 CRM 找到它們。
+
+原站研究 `raw/deep/ari-2026-06-30-lists-forms-workflows.json` 的 Add appointment 記錄了 Select Client、Select Vehicle 兩個入口、上述搜尋欄位與 New client／New Vehicle 按鈕。建檔後自動選回、取消時保留表單及已存 CRM 資料的規則為本 Demo 的設計，仍待原站操作驗證。[查找與建檔實作](../../components/appointment-contact-picker.tsx) · [驗收步驟](../verification.md#電話預約與車主建檔)
+
 ## 跨日預約與改期
 
 從行事曆新增、由工單建立或重新開啟預約編輯時，填寫「預約開始日期與時間」及「預約結束日期與時間」。表單即時計算總時長，移動開始時間會平移原有時長，結束時間也可單獨修改。詳情會顯示完整的結束日期與時間。總時長計入跨夜的經過時間。

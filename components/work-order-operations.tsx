@@ -212,8 +212,8 @@ export function WorkOrderOperations({
         body: JSON.stringify({ ...values, workOrderId: order.id, requestId }),
       },
     );
-    actionRequests.current.delete(requestKey);
     await reload();
+    actionRequests.current.delete(requestKey);
     setDialog("");
     notify("Related record created.");
   }
@@ -1061,6 +1061,7 @@ export function WorkOrderOperations({
         <AppointmentForm
           title="Create appointment"
           initial={{
+            workOrderId: order.id,
             customerId: order.customerId,
             vehicleId: order.vehicleId,
             service: order.title,
